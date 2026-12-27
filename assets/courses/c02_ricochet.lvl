@@ -1,0 +1,54 @@
+name Ricochet
+biome carnival
+tags rubber
+size 115 50
+spawn 20 44
+goal 8 44
+
+# A plain wall to stop at, and at its foot a slope that turns the last fall into the last shot.
+rock 0 0 3 50
+rock 3 44 77 6
+down45 3 41 3 rubber 3
+rock 3 44 5 6
+
+# The hall you start in. Its left wall is all there is between you and the goal.
+rock 11 34 28 10
+cut 18 40 21 4
+rock 37 40 1 2
+wood 17 40 1 4
+rubber 38 35 1 7
+
+# First tower: nine wide, four high.
+rock 48 40 4 4
+rubber 48 41 1 3
+rubber 51 41 1 2
+rock 52 43 28 7
+
+# The great house, and in it the second shaft: seven wide, with a slit low down and a window higher up.
+up45 84 28 12 rubber 12
+rock 61 28 27 13
+rubber 61 29 1 12
+rubber 61 28 20 1
+cut 69 31 7 12
+rubber 68 31 1 10
+rubber 69 30 7 1
+rock 76 31 4 12
+rubber 76 31 1 12
+cut 76 36 4 2
+cut 76 31 4 4
+cut 80 31 8 7
+
+# The keep, and the third shaft: five wide, and up to the sky.
+rock 80 38 35 12
+rock 88 28 17 8
+rock 96 16 9 12
+rock 102 13 3 3
+rubber 88 31 1 5
+rubber 104 14 1 22
+rock 111 0 4 38
+rubber 110 0 1 38
+
+hint 22 44 Hold {jump} as you bounce,\nand it throws you higher
+
+[fast]
+tape 2BsBAEeABQGAGhigBRigCOcCoAVegAhKoAUEoAiJAaAFGKAIrAKgBUugCDAAGKAFFqAIgQGgBRiAEwGgCAGgBSigCA2gBRigCAGgBRegCEGgBRigGgGgBxegCB2gBRigGgGgBxCgCCSgBfsGgAgKwAUYgAimBIAFzwGgCA

@@ -1,0 +1,87 @@
+name Sparkle Trail
+biome tangle
+tags blink climb gap ceiling-kick
+size 214 42
+spawn 5 34
+goal 204 28
+
+# Floating pages over nothing at all. Each blink needs the sparkle from the page before.
+rock 0 34 36 5
+wood 26 30 38 1
+wood 54 26 38 1
+wood 82 22 38 1
+wood 110 27 38 1
+wood 138 32 38 1
+wood 166 28 48 1
+boost 26 31 10 3
+boost 54 27 10 3
+boost 82 23 10 3
+boost 138 28 38 4
+
+sparkle 44 28.5
+sparkle 72 24.5
+sparkle 100 20.5
+sparkle 128 25.5
+sparkle 156 30.5
+
+bramble 50 30 2
+bramble 78 26 2
+bramble 104 22 2
+bramble 133 27 2
+bramble 161 32 2
+
+# Launch spots.
+rock 9 30 4 1
+boost 9 31 4 3
+wood 37 26 4 2
+boost 37 28 4 2
+wood 66 22 4 2
+boost 66 24 4 2
+wood 93 18 4 2
+boost 93 20 4 2
+wood 121 23 4 2
+boost 121 25 4 2
+wood 178 24 4 2
+boost 178 26 4 2
+
+hint 21 34 Follow the sparkles.\nDon't look down
+arrow 31 34 up
+arrow 59 30 up
+arrow 87 26 up
+
+prop vine_a 15 34
+prop knot 210 28
+
+way 31 30 blinkup
+way 59 26 blinkup
+way 87 22 blinkup
+way 115 27 blinkdown
+way 143 32 blinkdown
+way 171 28 blinkup
+way 204 28
+
+[fast]
+right
+auto on
+until x>=7.8 floor
+ceiling
+until x>=30 floor
+jumpblink
+until x>=36.2 floor
+ceiling
+until x>=57 floor
+jumpblink
+until x>=65.2 floor
+ceiling
+until x>=85 floor
+jumpblink
+until x>=92.2 floor
+ceiling
+until x>=112 floor
+blinkdown
+until x>=120.2 floor
+ceiling
+until x>=140 floor
+blinkdown
+until x>=168 floor
+jumpblink

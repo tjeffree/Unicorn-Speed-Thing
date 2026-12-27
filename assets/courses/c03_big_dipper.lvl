@@ -1,0 +1,71 @@
+name Big Dipper
+biome carnival
+tags rubber
+size 304 57
+spawn 297 26
+goal 7 25
+
+# A roller coaster. One fall after another, each deeper than the last, and never a stop: the pads throw you along,
+# the pads throw you up, and there is a roof over every hilltop to launch from.
+rock 290 26 14 31
+wood 299 21 1 5
+
+# The first dip: eight down, eleven up.
+rock 285 28 5 29
+up45 279 34 6 rubber 6
+down45 264 31 3 rubber 6
+rock 264 34 26 23
+rock 255 23 9 34
+wood 259 18 9 2
+
+# The second. Straight up goes through the gap to the high roof. Leaning to the side goes under the shelf, and then
+# it is back off the cushion and over the top.
+rock 245 31 10 26
+up45 239 37 6 rubber 6
+down45 218 34 3 rubber 6
+rock 218 37 37 20
+rock 222 25 10 6
+rubber 231 26 1 5
+rock 227 23 3 2
+up26 223 25 2 rock 1
+rock 206 22 12 35
+wood 218 22 2 1
+rubber 230 8 2 16
+wood 212 17 10 2
+
+# The hairpin: along under the hill, jump at the cushion, and back into the pad that hangs over the way in.
+rock 193 35 13 22
+up45 187 41 6 rubber 6
+rock 154 41 52 16
+rock 174 10 12 25
+rubber 185 14 1 21
+up45 170 39 4 rubber 1
+rock 154 17 14 19
+rubber 157 36 1 5
+rock 154 36 3 5
+wood 157 12 17 2
+
+# The drums. Jump held is over the tower, and not held is not.
+rock 126 33 28 24
+rubber 126 29 28 4
+rock 122 17 4 40
+rubber 126 18 1 11
+rock 94 33 28 24
+rubber 94 29 28 4
+rock 91 17 3 40
+rubber 94 18 1 11
+
+# And the last one, over nothing at all.
+rubber 77 25 11 3
+rock 77 28 11 29
+up45 45 42 16 rubber 17
+rock 45 43 16 14
+down45 22 42 6 rubber 7
+rock 0 48 28 9
+rock 0 25 22 32
+wood 17 20 11 2
+
+hint 294 26 The further you fall,\nthe higher it throws you
+
+[fast]
+tape kSQGoAUqoBoggAeEA4AKvAGAB5QEkAg5gBJtgAcNgAiwBIAFc6ABUJAatgGAB6cPgAq4AYAH

@@ -1,0 +1,39 @@
+# One launch does for the whole course. Five cushions carry it up the castle, storey by storey, left, right,
+# left; the skill is turning round in time. Then off the battlements onto a slope that turns the fall into speed.
+name Bouncy Castle
+biome carnival
+tags rubber
+size 104 64
+spawn 6 60
+goal 94 26
+
+rock 0 60 36 4
+# Starting post: turn round, stab it and launch.
+wood 4 55 1 5
+
+# The castle's walls, padded inside.
+rock 0 8 5 47
+rubber 5 8 1 38
+rubber 32 22 1 38
+rock 33 22 3 38
+
+# The ramps, from the bottom.
+up26 14 60 8
+rock 30 52 2 8
+down26 8 43 8 rock 1
+rock 6 43 2 1
+up26 14 42 8 rock 1
+rock 30 34 2 1
+down26 8 25 8 rock 1
+rock 6 25 2 1
+up26 14 24 8 rock 1
+rock 30 16 8 2
+
+# Down the far side.
+rock 36 26 68 38
+down45 48 22 4 rubber
+
+hint 9 60 Rubber gives back all your speed.\nTurn round as you hit it, and keep going!
+
+[fast]
+tape _RMBADCAFwugCAGgBQmgCDmgBTCgCC-gBSOgCBSgBSmgCAGgBQegCAGgBX6ACJMBgAWJAYAIAYAFKYAIAYAFLKAIjAGgBSmgCAGgBSmgCAGgBUGgCAGgBYgBgAhWgAUpgAgBgAUngAgBgAUpgAgEgAUpgAgBgAUpgAgBgAVCoAhwoAUsoAgBoAUyoAgGoAU1oAgBoAU5oAg4oAU6oAg

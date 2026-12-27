@@ -1,0 +1,39 @@
+# Slow, with sevenths. For when somebody has been at it for a while.
+name Half Past Dew
+bpm 84
+key C major
+swing 0.12
+space 3 0.30 1.8
+lead vibes flute piano guitar
+chords piano pad guitar
+runner guitar kalimba vibes
+bass round upright
+run 0 . 1 . 2 . 3 .
+run 3 . . 2 . . 1 .
+run 0 2 . 3 . 2 1 .
+quick 0 . 1 . 2 . 3 . 4 . 3 . 2 . 1 .
+strum x..o..x.
+strum x....o..
+strum .x..x..o
+walk 1 1 . . . . . . .
+walk 2 1 . . 1 . . 5 .
+walk 2 1 . . . . 5 1 .
+walk 3 1 . . 1 5 . 3 5
+walk 3 1 . 8 . . 5 . 1
+drums 1 z:o-o-x-o-o-o-x-o-
+drums 1 r:----x-------x---
+drums 2 K:x-----x--x------ q:----x-------x--- h:o-o-o-o-o-o-o-o-
+drums 2 K:x---------x----- r:----x-------x--- z:o-x-o-x-o-x-o-x-
+drums 3 k:x-----x--x------ s:----x-------x-o- h:x-o-x-o-x-o-x-oo
+drums 3 k:x--x------x----- s:----x--o----x--- h:o-x-o-x-o-x-o-x- r:------x-------x-
+fill r:----x---x-x--x-x
+fill K:--------x---x--- q:----------x---x-
+part A
+chords 2+7 5+7 1+7 6+7 2+7 5+7 1+7 1+7
+tune . . 4 - 6 - 8 7 | 6 - - - 4 - - - | . . 3 - 5 - 7 5 | 5 - - - 3 - - - | . . 4 - 6 - 8 9 | 10 - - 9 7 - - - | 9 - - 7 5 - 3 - | 5 - - - - - . .
+part B
+chords 4+7 3+7 2+7 1+7 4+7 3+7 2+7 5
+tune 6 - - 5 6 - 8 - | 7 - - - 5 - - - | 4 - - 3 4 - 6 - | 5 - - - - - . . | 6 - - 5 6 - 10 - | 9 - - 7 5 - - - | 6 - 4 - 2 - 4 - | 5 - - - - - . .
+part C
+chords 6 6 4 4 1 1 5 5
+tune 3 - - - - - 2 - | 1 - - - - - . . | 1 - - - - - 3 - | 6 - - - - - . . | 5 - - - - - 3 - | 2 - - - - - . . | 2 - - - 4 - - - | 5 - - - - - . .

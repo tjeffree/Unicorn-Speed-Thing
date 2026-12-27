@@ -1,0 +1,14 @@
+name Iron Band
+biome dunes
+size 44 9
+spawn 2 7
+
+# One launch, and a race.
+rock 0 7 44 2
+rock 7 3 5 2
+
+[fast]
+right
+until x>=6.6 floor
+ceiling
+wait 72

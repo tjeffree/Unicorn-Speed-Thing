@@ -1,0 +1,14 @@
+name Stampede
+biome dawnspire
+size 62 9
+spawn 2 7
+
+# Too far to jump for anybody who is only running.
+rock 0 7 35 2
+rock 45 7 17 2
+
+[fast]
+right
+until x>=34.3
+jump 30
+wait 65

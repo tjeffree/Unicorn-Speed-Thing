@@ -1,0 +1,71 @@
+name Sirocco
+biome dunes
+tags wind gap hazard wall-kick drop-kick
+size 152 36
+spawn 5 11
+goal 8 27
+
+# Starting post: turn round, stab it and launch.
+wood 3 6 1 5
+
+# Out on the high road with the wind...
+rock 0 11 22 4
+# The goal is right under the start, so nothing may fall through the gaps in the high road.
+rock 0 15 145 2
+bramble 22 15 4
+bramble 44 15 4
+bramble 68 15 4
+bramble 94 15 4
+bramble 118 15 3
+wind 15 7 13 4 right
+rock 26 11 18 4
+wind 38 7 12 4 right
+rock 48 10 20 5
+rock 62 9 1 1
+wind 62 6 12 4 right
+rock 72 11 22 4
+wind 88 7 12 4 right
+rock 98 11 20 4
+rock 121 11 24 4
+rock 150 0 2 36
+
+# ...down the cliff, and home with the wind that blows back.
+rock 126 27 24 9
+wind 118 23 12 4 left
+rock 100 27 22 9
+wind 92 23 12 4 left
+rock 76 28 20 8
+wind 68 24 12 4 left
+rock 48 27 24 9
+wind 40 23 12 4 left
+rock 0 27 44 9
+bramble 22 27 2
+
+rock 29 7 4 1
+boost 29 8 4 3
+rock 75 7 4 2
+boost 75 9 4 2
+rock 123 7 5 2
+boost 123 9 5 2
+rock 113 23 5 2
+boost 113 25 5 2
+rock 64 23 5 2
+boost 64 25 5 2
+rock 34 23 5 2
+boost 34 25 5 2
+
+hint 9 11 Out with the wind...
+hint 140 11 ...and home with it.\nCatch the cliff on the way down!
+arrow 143 11 right
+arrow 146 27 left
+
+prop ribcage 106 11
+prop horn_big_l 13 27
+prop horn_big 54 10
+
+way 148 27
+way 8 27
+
+[fast]
+# The best route found by `hunt`, as a recording.
+tape 1hoAIAYAMIAXDaAIAaAFF6AIEaAFMKAIXaAFGKAIGOAFFaAIAaAFF6AIAaAFL6AISKAFMKAIXeAFGKAIGKAFGKAIAaAFL6AIIaAFYKAIZ-AFGKAIMKAFGKAIAaAFF6AIAaAFF6AIQaAFMKAIXaAFMKAIGKAFGKAILaAFMKAISKAFFaAIAaAFL6AIdaAFGKAIGOAFFaABGKAIMKAFMKAIGKAFGKAIReAFGKAIAaAFL5AIMKAFGIAIMCBgoBISgAUYgAhOgAUYgAgBgAUXgAhBgAUwgAgwgAUYgAgBgAUXgAhIgAUQgAgBgAVHgAhBgAUwgAhIgAVIgAhIgAUCgAgBgAUvgAiQASA

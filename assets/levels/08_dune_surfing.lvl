@@ -1,0 +1,161 @@
+name Dune Surfing
+biome dunes
+tags slope momentum wind gap ceiling-kick
+size 212 46
+spawn 5 8
+goal 200 41
+
+# Starting post: turn round, stab it and launch.
+wood 3 3 1 5
+
+# One long descent. The flats between dunes are where speed is won or lost.
+rock 0 8 14 38
+down26 14 8 6
+rock 26 14 8 32
+rock 37 15 6 31
+down45 43 15 5
+rock 48 20 10 26
+down26 58 20 5
+rock 68 25 14 21
+wind 77 21 11 4 right
+rock 86 26 10 20
+down26 96 26 6
+rock 108 32 12 14
+rock 123 32 12 14
+down45 135 32 4
+rock 139 36 12 10
+wind 146 32 11 4 right
+rock 155 37 14 9
+down26 169 37 4
+rock 177 41 35 5
+rock 186 40 1 1
+
+rock 27 10 4 1
+boost 27 11 4 3
+rock 69 21 5 2
+boost 69 23 5 2
+rock 129 28 5 2
+boost 129 30 5 2
+rock 162 33 5 2
+boost 162 35 5 2
+
+hint 8 8 It's all downhill from here
+arrow 80 25 right
+arrow 194 41 right
+
+prop ribcage 116 32
+prop horn_big 144 36
+prop horn_b 92 26
+
+way 200 41
+
+[fast]
+# Timings found by `tune` for 240 ticks a second.
+left
+jump 10
+wait 4
+auto on 6.5 2.3
+jump 2
+wallkick right
+auto on 4.3 11.3
+auto on 0.0 13.9
+auto on 0.5 6.4
+wait 21
+right
+auto on 7.2 0.0
+jump 45
+auto on 6.0 16.7
+auto on 7.1 5.4
+auto on 3.5 5.2
+jump 3
+auto on 3.2 10.5
+jump 41
+jump 22
+auto on 3.3 2.2
+jump 5
+jump 4
+wait 4
+wait 24
+wait 1
+auto on 1.1 4.6
+until x>=24.2 floor
+jump 12
+jump 2
+kick on
+jump 55
+auto on 6.1 4.4
+auto on 0.2 5.9
+auto on 6.9 10.0
+auto on 2.2 5.8
+auto on 0.0 6.1
+jump 70
+until stuck
+kick off
+jump off
+wait 1
+auto on 0.0 8.1
+kick on
+wait 16
+until x>=50.2 floor
+jump 11
+until x>=67.1 floor
+jump 30
+jump 12
+kick on
+jump 43
+jump 13
+until stuck
+auto on 4.2 8.5
+jump 12
+auto on 1.6 0.5
+kick off
+wait 1
+auto on 2.1 7.2
+jump 7
+auto on 3.1 6.7
+kick on
+wait 38
+until x>=123.9 floor
+kick on
+auto on 3.4 22.2
+wait 1
+auto on 3.8 9.6
+jump 114
+jump 19
+until stuck
+kick off
+jump off
+wait 1
+auto on 2.2 14.8
+kick on
+wait 41
+wait 30
+until x>=157.1 floor
+auto on 8.4 11.8
+auto on 5.2 8.6
+auto on 5.0 0.6
+kick on
+jump 40
+auto on 1.8 11.1
+auto on 9.3 6.9
+auto on 1.6 7.3
+auto on 0.2 4.3
+auto on 2.9 8.1
+auto on 4.3 7.1
+jump 39
+until stuck
+auto on 7.5 9.6
+auto on 2.7 18.4
+auto on 3.4 11.4
+auto on 2.4 9.2
+jump 44
+auto on 0.5 7.1
+jump 58
+jump off
+auto on 0.9 8.8
+wait 1
+jump 8
+auto on 3.1 6.1
+wait 16
+auto on 0.0 10.5
+auto on 4.7 9.3

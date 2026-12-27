@@ -1,0 +1,17 @@
+name Long Echo
+biome hushbell
+size 40 10
+spawn 5 7
+
+# At a run the bridge takes nearly three seconds to cross. Bells ring for two and a half.
+rock 0 7 11 3
+bell 8 4
+chime 11 7 19
+rock 30 7 10 3
+
+[fast]
+right
+until x>=7.2
+jump 8
+until x>=31
+wait 20

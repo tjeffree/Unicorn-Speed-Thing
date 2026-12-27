@@ -1,0 +1,36 @@
+name The Last Climb
+bpm 148
+key D major
+space 3 0.36 1.9
+lead lead flute horns bell
+chords pad strings piano
+runner pluck harp marimba
+bass bass buzz
+run 0 2 3 4 3 2 3 2
+run 0 1 2 3 4 3 2 1
+run 3 . 4 . 5 . 4 .
+run 0 . 2 . 3 . 4 5
+strum x...x...
+strum x..x..x.
+walk 1 1 . . . . . . .
+walk 2 1 . . 1 . . 5 .
+walk 2 1 . 1 . 8 . 5 .
+walk 3 1 1 8 1 1 1 8 5
+walk 3 1 1 1 5 1 1 8 5
+drums 1 z:x-o-x-o-x-o-x-o-
+drums 1 d:x-------x-x-----
+drums 2 K:x-------x------- r:----x-------x--- z:x-o-x-o-x-o-x-o-
+drums 2 d:x-------x-x----- h:--x---x---x---x-
+drums 3 k:x---x---x---x--- s:----x-------x--- h:--x---x---x---xo
+drums 3 k:x-----x-x-----x- s:----x-------x--- h:x-x-x-x-x-x-x-x- H:--------------x-
+fill s:--------x-x-xxxx
+fill M:--------xx------ m:------------xx-x
+part A
+chords 1 5 6 4 1 5 4 5
+tune 5 - - 3 5 - 8 - | 7 - - 5 7 - 9 - | 8 - - 6 8 - 10 - | 11 - 10 - 8 - 6 - | 5 - - 3 5 - 8 - | 9 - - 7 9 - 12 - | 11 - 10 - 8 - 6 - | 9 - - - 7 - - -
+part B
+chords 6 4 1 5 6 4 2 5
+tune 10 - 8 - 6 - 8 10 | 11 - - 10 8 - - - | 10 - 12 - 10 - 8 10 | 9 - - 8 7 - - - | 8 - 10 - 13 - 12 10 | 11 - - 10 8 - 6 - | 9 - 8 - 6 - 8 9 | 9 - - - - - - -
+part C
+chords 4 4 1 1 6 6 5 5
+tune 1 - - - 6 - - - | 5 - - - 4 - - - | 3 - - - 5 - - - | 8 - - - - - . . | 8 - - - 6 - - - | 3 - - - 5 - - - | 7 - - - - - - - | 9 - - - - - . .

@@ -1,0 +1,68 @@
+name Loose Footing
+biome dawnspire
+tags crumble gap islands ceiling-kick
+size 214 28
+spawn 5 17
+goal 203 17
+
+# Floating islands on crumbling bridges, with nothing underneath.
+wood 0 17 22 4
+crumble 22 17 3
+crumble 25 17 3
+crumble 28 17 3
+wood 31 17 16 4
+crumble 49 17 3
+crumble 54 17 3
+wood 59 17 18 4
+rock 66 16 1 1
+crumble 77 17 3
+crumble 80 17 3
+crumble 83 17 3
+crumble 86 17 3
+wood 89 17 16 4
+crumble 107 17 3
+crumble 112 17 3
+crumble 117 17 3
+wood 122 17 18 4
+bramble 129 17 2
+crumble 140 17 3
+crumble 143 17 3
+crumble 148 17 3
+wood 153 17 18 4
+crumble 173 17 3
+crumble 178 17 3
+wood 183 17 31 5
+rock 192 16 1 1
+
+# Launch spots.
+wood 9 13 4 1
+boost 9 14 4 3
+wood 33 13 4 2
+boost 33 15 4 2
+wood 91 13 4 2
+boost 91 15 4 2
+wood 155 13 4 2
+boost 155 15 4 2
+
+hint 15 17 Keep moving. They drop\nsoon after you touch them
+arrow 20 17 right
+arrow 196 17 right
+
+prop column 43 17
+prop column_broken 101 17
+prop banner 135 17
+prop sun_disc 209 17
+
+way 203 17
+
+[fast]
+right
+auto on
+until x>=7.8 floor
+ceiling
+until x>=32 floor
+ceiling
+until x>=90 floor
+ceiling
+until x>=154 floor
+ceiling

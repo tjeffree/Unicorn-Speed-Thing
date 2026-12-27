@@ -1,0 +1,15 @@
+name Thoughtful Magic
+biome tangle
+size 24 11
+spawn 3 9
+
+# Seven tiles up. From a jump, an ordinary blink reaches six and a half.
+rock 0 9 11 2
+pool 11 9 13 2
+wood 8 2 16 1
+
+[fast]
+right
+until x>=8.3
+jumpblink
+wait 75

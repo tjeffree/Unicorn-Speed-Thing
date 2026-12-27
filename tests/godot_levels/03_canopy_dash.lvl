@@ -1,0 +1,65 @@
+name Canopy Dash
+biome pinelight
+tags run jump gap ceiling-kick
+size 214 24
+spawn 6 14
+goal 204 18
+
+# Start plateau, where the two lanes split.
+rock 0 14 22 10
+
+# Lower lane: wide platforms, 3-tile gaps.
+rock 22 20 24 4
+rock 49 20 14 4
+rock 66 19 12 5
+rock 78 18 12 6
+rock 93 19 16 5
+rock 112 20 14 4
+rock 126 19 10 5
+rock 139 19 18 5
+rock 160 19 16 5
+rock 176 18 38 6
+rock 190 17 1 1
+
+# Upper lane: a hollow log to launch from, then branches spaced for kick speed.
+wood 24 14 22 1
+wood 26 10 8 1
+boost 26 11 8 3
+wood 35 11 9 1
+boost 35 12 9 2
+wood 54 14 10 1
+wood 73 13 14 1
+wood 76 10 5 1
+boost 76 11 5 2
+wood 94 13 9 1
+wood 98 12 1 1
+wood 111 14 14 1
+wood 114 11 5 1
+boost 114 12 5 2
+wood 133 14 9 1
+wood 137 13 1 1
+wood 150 14 7 1
+
+hint 11 14 Two ways down the valley
+hint 25 14 Launch in here and hold on!
+arrow 19 14 right
+arrow 181 18 right
+
+prop log 34 20
+prop pine_c 10 14
+prop split_boulder 100 19
+prop pine_arch 205 18
+
+way 204 18
+
+[fast]
+right
+auto on
+until x>=24.6 floor
+ceiling
+until x>=35.4 floor
+ceiling
+until x>=75.4 floor
+ceiling
+until x>=113.4 floor
+ceiling

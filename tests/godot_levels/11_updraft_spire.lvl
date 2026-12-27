@@ -1,0 +1,64 @@
+name Updraft Spire
+biome dunes
+tags climb updraft wall-kick
+size 44 66
+spawn 8 62
+goal 30 17
+
+# A hollow spire with a river of rising air up the middle.
+rock 0 62 44 4
+rock 0 0 6 62
+rock 38 0 6 62
+wind 12 5 20 57 up 0.15
+
+# Safe: ledge to ledge, side to side, letting the air do the lifting.
+wood 6 57 9 1
+wood 27 49 7 2
+wood 6 41 9 2
+wood 27 33 7 2
+wood 6 25 9 2
+wood 29 17 5 2
+
+# Fast: launch along the floor and up the chimney by the outer wall. One kick will float you to the
+# top in the end. Every extra kick on the way gets you there sooner.
+wood 10 58 4 1
+boost 10 59 4 3
+wind 34 8 4 52 up 0.15
+
+hint 18 62 The air holds you up in the middle.\nJump across!
+hint 30 62 One kick floats you up this chimney.\nEvery extra kick gets you there sooner!
+arrow 8 57 right
+arrow 32 49 left
+arrow 8 41 right
+arrow 32 33 left
+arrow 8 25 right
+
+way 21 62 leap
+way 10 57
+way 31 49
+way 10 41
+way 31 33
+way 10 25
+way 30 17
+
+[fast]
+right
+until x>=9 floor
+ceiling
+until x>=33 floor
+jump 24
+wallkick up
+rekick up
+rekick up
+rekick up
+rekick up
+rekick up
+rekick up
+rekick up
+jump 200
+until y<=19.5
+jump off
+until y<=16
+left
+until x<=32
+stop

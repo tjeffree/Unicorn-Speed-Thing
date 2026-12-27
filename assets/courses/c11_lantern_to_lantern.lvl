@@ -1,0 +1,50 @@
+# Along the underside of a great roof, each lantern bigger than the last, so that the swings get slower while the flying
+# gets faster. The last three go up round the end of the roof, there and back, and then it is home above everything you
+# have just swung under. Every jump can be made from the end of the swing.
+name Lantern to Lantern
+biome bigtop
+tags swing rubber
+size 174 54
+spawn 6 24
+goal 22 14
+
+rock 0 24 12 30
+wood 4 19 1 5
+# The roof, thick enough that nobody blinks through it.
+rock 14 14 124 6
+rubber 138 14 1 6
+# Under it, each lantern bigger than the last.
+swing 20.5 23 4.5
+swing 35 21.5 5
+swing 51 21.5 5.5
+swing 69.5 21.5 6.5
+swing 91 22 7.5
+swing 117 25 8
+# Round the end of it, and up.
+swing 147 22.5 9
+swing 158 14.5 7
+swing 149 8.5 6.5
+# The net. The wall at the end can be climbed, for whoever drops into the last pit.
+rock 12 38 154 16
+cut 102 38 64 4
+cut 134 42 32 6
+rubber 12 37 90 1
+rubber 102 41 32 1
+rubber 134 47 32 1
+rock 166 12 8 42
+# Home over the top, over three chimneys.
+swing 97 5 7
+rock 80 10 5 4
+rubber 84 11 1 3
+swing 73 5 6.5
+rock 57 10 5 4
+rubber 61 11 1 3
+swing 48 5 6.5
+rock 32 10 5 4
+rubber 36 11 1 3
+rock 14 0 3 14
+
+hint 9 24 The later you let go, the further you fly.\nGo round the end of the roof,\nand home over the top!
+
+[fast]
+tape ySQBIMQBoAVZoAjyAaAFA6AI7gGgBQygCJgCoAUBoAiqAqAFAaAIjQKgBQGgCKUCoAUCoAjHAqAFBqAI7wKgBQGgCJgBoAUggAiEBYAFPYAIiAGABQGACIMDgAUggAhhgAUNgAjdAYAF

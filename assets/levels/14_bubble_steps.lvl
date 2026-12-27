@@ -1,0 +1,69 @@
+name Bubble Steps
+biome deep
+tags spring climb gap ceiling-kick chain
+size 247 52
+spawn 5 46
+goal 236 21
+
+# A staircase of long ledges, one spring each. Every launch adds speed, and every step is as long as
+# a bounce at that speed, so an unbroken run lands just before each launch spot.
+rock 0 46 22 6
+rock 22 41 35 11
+rock 57 36 37 16
+rock 94 31 39 21
+rock 133 26 41 26
+rock 174 21 73 31
+spring 16 46 10
+spring 51 41 10
+spring 88 36 10
+spring 127 31 10
+spring 168 26 10
+rock 220 20 1 1
+
+# Launch spots.
+rock 7 42 5 1
+boost 7 43 5 3
+rock 40 37 4 2
+boost 40 39 4 2
+rock 77 32 4 2
+boost 77 34 4 2
+rock 116 27 4 2
+boost 116 29 4 2
+rock 157 22 4 2
+boost 157 24 4 2
+rock 200 17 4 2
+boost 200 19 4 2
+
+# Roof
+rock 0 0 247 2
+rock 0 2 60 14
+rock 0 16 22 10
+
+hint 11 46 One spring per step
+hint 28 41 Launch on every step and\neach bounce flies further
+arrow 19 46 right
+arrow 230 21 right
+
+eye 34 24 1.4
+eye 108 12 1.2
+eye 194 8 0.9
+prop coral_c 242 21
+prop coral_c 136 26
+
+way 236 21
+
+[fast]
+right
+auto on
+until x>=5.8 floor
+ceiling
+until x>=39 floor
+ceiling
+until x>=76 floor
+ceiling
+until x>=115 floor
+ceiling
+until x>=156 floor
+ceiling
+until x>=199 floor
+ceiling

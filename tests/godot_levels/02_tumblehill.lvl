@@ -1,0 +1,71 @@
+name Tumblehill
+biome pinelight
+tags run jump slope ceiling-kick
+size 192 26
+spawn 5 18
+goal 181 20
+
+rock 0 18 14 8
+down26 14 18 3
+rock 20 21 6 5
+up26 26 21 5
+rock 36 16 6 10
+down45 42 16 5
+rock 47 21 7 5
+up45 54 21 5
+rock 59 16 6 10
+down26 65 16 4
+rock 73 20 6 6
+up26 79 20 6
+rock 91 14 10 12
+down26 101 14 7
+rock 115 21 6 5
+up26 121 21 4
+rock 129 17 6 9
+down45 135 17 3
+rock 138 20 5 6
+up26 143 20 5
+rock 153 15 8 11
+down26 161 15 5
+rock 171 20 21 6
+
+# Rock ledges over the hilltops to launch from. The first is easy; the later ones are lower, which
+# is harder to hit but adds speed each time. Boulders in the valleys punish autopilot.
+rock 37 11 4 2
+boost 37 13 4 3
+rock 60 12 4 2
+boost 60 14 4 2
+rock 94 10 5 2
+boost 94 12 5 2
+rock 130 13 4 2
+boost 130 15 4 2
+rock 155 11 4 2
+boost 155 13 4 2
+rock 50 20 1 1
+rock 76 19 1 1
+rock 118 20 1 1
+rock 140 19 1 1
+rock 176 19 1 1
+
+hint 9 18 Hills keep your speed.\nLet them roll
+hint 36 16 This ledge is low enough to launch from
+arrow 174 20 right
+
+prop pine_c 98 14
+prop split_boulder 186 20
+
+way 181 20
+
+[fast]
+right
+auto on
+until x>=35.6 floor
+ceiling
+until x>=59.4 floor
+ceiling
+until x>=93.4 floor
+ceiling
+until x>=129.4 floor
+ceiling
+until x>=154.4 floor
+ceiling

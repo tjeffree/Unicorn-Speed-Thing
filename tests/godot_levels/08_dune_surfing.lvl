@@ -1,0 +1,60 @@
+name Dune Surfing
+biome dunes
+tags slope momentum wind gap ceiling-kick
+size 212 46
+spawn 5 8
+goal 200 41
+
+# One long descent. The flats between dunes are where speed is won or lost.
+rock 0 8 14 38
+down26 14 8 6
+rock 26 14 8 32
+rock 37 15 6 31
+down45 43 15 5
+rock 48 20 10 26
+rock 53 19 1 1
+down26 58 20 5
+rock 68 25 14 21
+wind 77 21 11 4 right
+rock 86 26 10 20
+down26 96 26 6
+rock 108 32 12 14
+rock 123 32 12 14
+down45 135 32 4
+rock 139 36 12 10
+wind 146 32 11 4 right
+rock 155 37 14 9
+down26 169 37 4
+rock 177 41 35 5
+rock 186 40 1 1
+
+rock 27 10 4 1
+boost 27 11 4 3
+rock 69 21 5 2
+boost 69 23 5 2
+rock 129 28 5 2
+boost 129 30 5 2
+rock 162 33 5 2
+boost 162 35 5 2
+
+hint 8 8 It's all downhill from here
+arrow 80 25 right
+arrow 194 41 right
+
+prop ribcage 116 32
+prop horn_big 144 36
+prop horn_b 92 26
+
+way 200 41
+
+[fast]
+right
+auto on
+until x>=26.2 floor
+ceiling
+until x>=68.4 floor
+ceiling
+until x>=128.2 floor
+ceiling
+until x>=161.2 floor
+ceiling

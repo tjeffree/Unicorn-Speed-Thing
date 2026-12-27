@@ -1,0 +1,110 @@
+name Cold Toll
+biome hushbell
+tags bell launch roof spring lanes
+size 204 24
+spawn 5 12
+goal 192 12
+
+# The chimes hang over the road. Ring the bell and you have made yourself a roof to launch from, just
+# before a gap too wide for anything less. Each gap is wider, and each needs the launch before it.
+# Everyone else walks down through the hollows: a spring throws you up through the silent chime in
+# the road, you ring the bell, and the road is there to land on.
+rock 0 12 28 12
+wood 12 9 2 1
+bell 14 9
+boost 12 10 2 2
+chime 19 10 4
+
+# First gap, 13 tiles.
+rock 28 18 25 6
+rock 41 12 7 2
+chime 48 12 4
+spring 50 18 8
+bell 50 9
+rock 52 12 1 2
+rock 53 12 13 12
+chime 56 10 4
+
+# Second, 16.
+rock 66 18 27 6
+rock 82 12 6 2
+chime 88 12 4
+spring 90 18 8
+bell 90 9
+rock 92 12 1 2
+rock 93 12 13 12
+chime 96 10 4
+
+# Third, 18.
+rock 106 18 29 6
+rock 124 12 6 2
+chime 130 12 4
+spring 132 18 8
+bell 132 9
+rock 134 12 1 2
+rock 135 12 13 12
+chime 138 10 4
+
+# Last, 20.
+rock 148 18 31 6
+rock 168 12 6 2
+chime 174 12 4
+spring 176 18 8
+bell 176 9
+rock 178 12 1 2
+rock 179 12 25 12
+
+arrow 8 12 right
+arrow 38 18 right
+arrow 182 12 right
+
+prop bell_frame 24 12
+prop snowman 33 18
+prop barrel 71 18
+prop pine_a 62 12
+prop lamp_post 113 18
+prop barrel 156 18
+prop pine_b 102 12
+prop lantern 144 12
+prop well 198 12
+
+way 14 12 ring
+way 50 18 spring
+way 50 12
+way 90 18 spring
+way 90 12
+way 132 18 spring
+way 132 12
+way 176 18 spring
+way 176 12
+way 192 12
+
+[fast]
+# Timings found by `tune`.
+right
+until x>=10.4 floor
+ceiling
+until x>=17.9 floor
+ceiling
+until x>=27.6 floor
+jump 38
+until x>=48.1 floor
+ceiling
+until x>=49.9 floor
+ceiling
+until x>=65.8 floor
+jump 42
+until x>=87.1 floor
+ceiling
+until x>=85.1 floor
+ceiling
+until x>=104.1 floor
+jump 27
+until x>=128.7 floor
+ceiling
+until x>=136.1 floor
+ceiling
+until x>=146.8 floor
+jump 26
+until x>=161.9 floor
+auto on

@@ -1,0 +1,720 @@
+//! A level being played: feeds input to the simulation tick by tick, and keeps what the simulation
+//! does not care about, such as the camera and passing effects.
+//!
+//! Nothing begins until the player does something. The clock and the whole level wait for the first
+//! press or push of a stick, whatever it is, so every attempt starts from the very same moment and
+//! nobody can wait for a better one. It has to be made in the level: the press that chose it in a
+//! menu does not count, nor does anything still held from the level before. What is held through a
+//! restart does, so that running on is off again at once.
+//!
+//! Time slows as the unicorn is about to touch the goal. That only changes how soon the next tick is
+//! played. The clock counts ticks, so it slows down too, and a time comes out exactly the same.
+
+use super::biome::BELLS;
+use super::crowd::Crowd;
+use super::cushion::{Cushion, caught};
+use super::save::Audience;
+use super::tail::{Pull, Tail, colours};
+use super::tent::dashes;
+use super::trace::Attempt;
+use crate::engine::audio::Audio;
+use crate::engine::input::{Bindings, Hands, Happened, What};
+use crate::sim::bot::{Bot, Style};
+use crate::sim::level::{Blow, Level, TILE};
+use crate::sim::mods::Mods;
+use crate::sim::player::{Pose, on_the_mark};
+use crate::sim::{Controls, Event, Outcome, PLAY_RATE, Sim, V2, finish};
+use std::collections::VecDeque;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+/// If the machine stalls for longer than this, the game slows down rather than playing on unseen.
+const MOST_BEHIND: Duration = Duration::from_millis(100);
+
+/// The middle of the body, and a little more sky.
+const CAMERA_AT: V2 = V2::new(19.0, -70.0);
+const LOOK_AHEAD: f64 = 0.30;
+const LOOK_DOWN: f64 = 0.14;
+const MOST_LOOK: V2 = V2::new(400.0, 230.0);
+/// The carnival's falls are longer, and at full speed there are 0.4 s to see where one ends.
+const DIVE_DOWN: f64 = 0.19;
+const MOST_DIVE: f64 = 420.0;
+const LEAN_SPEED: f64 = 3.5;
+/// For this long after being thrown, the camera leans this fast.
+const THROWN_FOR: f64 = 0.3;
+const LEAN_THROWN: f64 = 10.0;
+pub const HALF_SCREEN: V2 = V2::new(960.0, 540.0);
+
+/// Failed attempts remembered for a level, and how many ticks one has to last to be worth it.
+const MOST_FAILED: usize = 60;
+const SHORTEST: u32 = 60;
+
+/// How many ticks before touching the goal time begins to slow: a fifth of a second. And how slow it
+/// gets.
+const AHEAD: u32 = 48;
+const SLOWEST: f64 = 0.10;
+
+/// Something that plays out and is gone.
+#[derive(Debug, Clone)]
+pub struct Effect {
+    pub what: Passing,
+    pub age: f32,
+}
+
+#[derive(Debug, Clone)]
+pub enum Passing {
+    Splat(V2),
+    /// The unicorn as it was at the start of a blink, along the way.
+    Trail { from: V2, to: V2, pose: Pose, facing: f64 },
+    Shards(V2),
+    /// Sound going out from a bell.
+    Ring(V2),
+    /// Of a balloon.
+    Burst(V2),
+    /// Of paper, white or gold.
+    Scraps(V2, bool),
+    /// From a cannon pointing at an angle, and where its marker was if it has one.
+    Smoke(V2, f64, Option<f64>),
+    /// Rubber giving, and the way it faces.
+    Boing(V2, V2),
+}
+
+impl Effect {
+    pub(super) fn life(&self) -> f32 {
+        match self.what {
+            Passing::Splat(_) => 1.05,
+            Passing::Trail { .. } => 0.20,
+            Passing::Shards(_) => 0.60,
+            Passing::Ring(_) => 0.9,
+            Passing::Burst(_) => 0.20,
+            Passing::Scraps(..) => 1.1,
+            Passing::Smoke(..) => 0.8,
+            Passing::Boing(..) => 0.35,
+        }
+    }
+}
+
+/// Positions between which a frame is drawn.
+#[derive(Debug, Clone, Default)]
+struct Seen {
+    pos: V2,
+    camera: V2,
+    shards: Vec<f64>,
+    crumbles: Vec<V2>,
+}
+
+/// What the tail feels when the unicorn is drawn at `at`.
+fn pull(sim: &Sim, at: V2) -> Pull {
+    let p = &sim.player;
+    let spot = p.body.pos / 64.0;
+    let mut wind = V2::ZERO;
+    for w in &sim.level.winds {
+        if w.covers(spot) {
+            wind += match w.blow {
+                Blow::Right => V2::new(420.0, 0.0),
+                Blow::Left => V2::new(-420.0, 0.0),
+                Blow::Up => V2::new(0.0, -360.0),
+            };
+        }
+    }
+    Pull { at, facing: p.facing, on_floor: p.body.on_floor, wind }
+}
+
+/// What a level tells the rest of the game.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Signal {
+    Finished,
+    Pause,
+}
+
+pub struct Play {
+    pub sim: Sim,
+    /// The place of this level in the list.
+    pub index: usize,
+    mods: Mods,
+    pub start_hp: i32,
+    /// When the next tick starts.
+    due: Instant,
+    before: Seen,
+    after: Seen,
+    look: V2,
+    /// What makes a catch at speed softer to look at.
+    pub(super) cushion: Cushion,
+    /// Seconds of leaning fast that are left.
+    flown: f64,
+    pub effects: Vec<Effect>,
+    /// Seconds since arriving at the level, for things that sway and shimmer.
+    pub age: f64,
+    /// How open each hint and each eye is.
+    pub hints: Vec<f32>,
+    pub eyes: Vec<f32>,
+    pub bot: Option<Bot>,
+    /// Ticks spent on attempts that failed since last asked.
+    pub lost: u32,
+    /// This attempt so far, the latest ones that failed, and how many there have been.
+    pub attempt: Attempt,
+    pub failed: Vec<Attempt>,
+    pub tries: u32,
+    /// Nothing has been pressed yet, so nothing has begun.
+    pub waiting: bool,
+    /// How fast time runs, 1 being as usual, and whether it may slow at the finish.
+    pub pace: f64,
+    pub slows: bool,
+    pub crowd: Crowd,
+    /// Bells struck this attempt.
+    pub rings: u32,
+    pub tail: Tail,
+    /// Where the unicorn was when the tail last moved.
+    tail_at: Pull,
+    /// The ring each lantern catches in, as the ends of dashes round its middle.
+    pub rings_of_light: Vec<Vec<[(f32, f32); 2]>>,
+    /// The player's health changed since the last frame.
+    pub was_hurt: bool,
+    pub restarted: bool,
+}
+
+impl Play {
+    pub fn new(level: Arc<Level>, index: usize, hp: i32, mods: Mods, now: Instant) -> Self {
+        let (sim, attempt) = Attempt::begin(&level, hp, &mods, true);
+        let mut p = Self {
+            attempt,
+            waiting: true,
+            failed: Vec::new(),
+            pace: 1.0,
+            slows: true,
+            crowd: Crowd::nobody(Audience::Off),
+            tries: 1,
+            rings: 0,
+            tail: Tail::new(&pull(&sim, sim.player.body.pos)),
+            tail_at: pull(&sim, sim.player.body.pos),
+            sim,
+            index,
+            mods,
+            start_hp: hp,
+            due: now,
+            before: Seen::default(),
+            after: Seen::default(),
+            look: V2::ZERO,
+            cushion: Cushion::default(),
+            flown: 0.0,
+            effects: Vec::new(),
+            age: 0.0,
+            hints: vec![0.0; level.hints.len()],
+            eyes: vec![0.0; level.eyes.len()],
+            rings_of_light: level.swings.iter().map(|s| dashes((s.rope * TILE) as f32)).collect(),
+            bot: None,
+            lost: 0,
+            was_hurt: false,
+            restarted: false,
+        };
+        p.settle();
+        p
+    }
+
+    pub fn level(&self) -> &Arc<Level> {
+        &self.sim.level
+    }
+
+    pub fn autoplay(&mut self, style: Style) {
+        self.bot = Some(Bot::new(&self.sim.level, style));
+        self.begin_again();
+    }
+
+    /// Everything back to how it starts. Bots start as they always have, a hair above the ground and
+    /// without waiting: their scripts, and so the medals, depend on it.
+    fn begin_again(&mut self) -> Attempt {
+        self.waiting = self.bot.is_none();
+        let (sim, fresh) = Attempt::begin(&self.sim.level.clone(), self.start_hp, &self.mods, self.waiting);
+        self.sim = sim;
+        std::mem::replace(&mut self.attempt, fresh)
+    }
+
+    /// A fresh attempt. Everything starts from the same state, so nothing carries over.
+    pub fn restart(&mut self) {
+        self.lost += self.sim.ticks;
+        // Starting over before starting is not another try.
+        self.tries += !self.waiting as u32;
+        let old = self.begin_again();
+        if old.trace.ticks() >= SHORTEST {
+            if self.failed.len() == MOST_FAILED {
+                self.failed.remove(0);
+            }
+            self.failed.push(old);
+        }
+        self.pace = 1.0;
+        self.crowd.restart();
+        if let Some(b) = &mut self.bot {
+            *b = b.again();
+        }
+        self.effects.clear();
+        self.rings = 0;
+        (self.look, self.flown) = (V2::ZERO, 0.0);
+        self.cushion.restart();
+        self.tail_at = pull(&self.sim, self.sim.player.body.pos);
+        self.tail.restart(&self.tail_at);
+        self.restarted = true;
+        self.settle();
+    }
+
+    /// Forgets the past, so nothing is drawn sliding in from where it used to be.
+    fn settle(&mut self) {
+        self.after = self.see();
+        self.before = self.after.clone();
+    }
+
+    fn see(&self) -> Seen {
+        let size = self.sim.level.size_px();
+        let pos = self.sim.player.body.pos;
+        Seen {
+            pos,
+            camera: (pos + CAMERA_AT + self.look + self.cushion.slip()).clamp(HALF_SCREEN, size - HALF_SCREEN),
+            shards: self.sim.gadgets.shards.iter().map(|s| s.fallen).collect(),
+            crumbles: self.sim.gadgets.crumbles.iter().map(|c| c.offset).collect(),
+        }
+    }
+
+    /// Carries on from now, as after a pause.
+    pub fn resume(&mut self, now: Instant) {
+        self.due = now;
+    }
+
+    /// Plays every tick that has fully passed by `now`, giving each one the input that arrived
+    /// during it.
+    pub fn advance(
+        &mut self,
+        now: Instant,
+        queue: &mut VecDeque<Happened>,
+        hands: &mut Hands,
+        bindings: &Bindings,
+        audio: &mut Audio,
+    ) -> Option<Signal> {
+        if now.saturating_duration_since(self.due) > MOST_BEHIND {
+            self.due = now - MOST_BEHIND;
+        }
+        while self.due + self.tick() <= now {
+            self.due += self.tick();
+            while queue.front().is_some_and(|h| h.at <= self.due) {
+                let h = queue.pop_front()?;
+                hands.feel(h.what, bindings);
+                if hands.pause || h.what == What::Focus(false) {
+                    hands.pause = false;
+                    return Some(Signal::Pause);
+                }
+            }
+            if std::mem::take(&mut hands.restart) {
+                audio.play("sfx_restart", 0.0);
+                self.restart();
+                hands.take();
+                continue;
+            }
+            let mut controls = hands.take();
+            if let Some(b) = &mut self.bot {
+                controls = b.play();
+            }
+            if self.waiting && (hands.stale || controls == Controls::default()) {
+                continue;
+            }
+            (self.waiting, hands.stale) = (false, false);
+            self.attempt.tape.note(&controls);
+            self.sim.step(&controls);
+            self.attempt.trace.note(&self.sim);
+            if let Some(b) = &mut self.bot {
+                b.watch(&self.sim);
+            }
+            if self.sim.events.iter().any(|e| matches!(e, Event::Bounce { .. } | Event::LetGo(_) | Event::Fire { .. } | Event::Rip(_))) {
+                self.flown = THROWN_FOR;
+            }
+            self.lean(1.0 / PLAY_RATE.hz() as f64);
+            self.notice(audio);
+            // Slows at once, and picks up again gently if the goal was missed after all.
+            let pace = if self.slows { self.tension(&controls) } else { 1.0 };
+            self.pace = pace.min(self.pace + 0.05);
+            match self.sim.outcome {
+                Outcome::Playing => {}
+                Outcome::Finished => return Some(Signal::Finished),
+                Outcome::Died => {
+                    audio.play_home("sfx_aww", 0.0);
+                    self.restart();
+                }
+            }
+        }
+        None
+    }
+
+    /// How long the next tick lasts for the player.
+    fn tick(&self) -> Duration {
+        Duration::from_nanos((1e9 / PLAY_RATE.hz() as f64 / self.pace) as u64)
+    }
+
+    /// How fast time should run now. It looks ahead with the real rules: only if going on like this
+    /// touches the goal does time slow, so a near miss does not.
+    fn tension(&self, c: &Controls) -> f64 {
+        let p = &self.sim.player.body;
+        let goal = finish::goal(&self.sim.level);
+        let close = 140.0 + p.vel.length() * AHEAD as f64 / PLAY_RATE.hz() as f64;
+        if self.sim.outcome != Outcome::Playing || !goal.grow(close).contains(p.pos) {
+            return 1.0;
+        }
+        let mut sim = self.sim.clone();
+        let c = c.held();
+        for left in 0..AHEAD {
+            sim.step(&c);
+            match sim.outcome {
+                Outcome::Playing => {}
+                Outcome::Finished => return SLOWEST + (1.0 - SLOWEST) * (left as f64 / AHEAD as f64).powf(1.3),
+                Outcome::Died => break,
+            }
+        }
+        1.0
+    }
+
+    /// The camera leans ahead of fast movement, so there is time to react.
+    fn lean(&mut self, dt: f64) {
+        let p = &self.sim.player;
+        let v = p.body.vel;
+        // Nobody looks up when they jump, but being thrown goes a lot higher.
+        let up = if p.thrown() { v.y } else { v.y.max(0.0) };
+        let (down, most) = if self.level().is_course() { (DIVE_DOWN, MOST_DIVE) } else { (LOOK_DOWN, MOST_LOOK.y) };
+        let mut to = V2::new((v.x * LOOK_AHEAD).clamp(-MOST_LOOK.x, MOST_LOOK.x), (up * down).clamp(-MOST_LOOK.y, most));
+        // Thrown back the other way, there is no time to swing round gently.
+        self.flown -= dt;
+        let mut quick = if self.flown > 0.0 { LEAN_THROWN } else { LEAN_SPEED };
+        if let Some(s) = p.swing() {
+            // Round and round goes the unicorn, and the lantern stays put.
+            (to, quick) = ((s.at - p.body.pos - CAMERA_AT) * 0.85, LEAN_THROWN);
+        } else if let Some(b) = p.loaded() {
+            let (s, c) = b.angle.to_radians().sin_cos();
+            (to, quick) = (V2::new(c * MOST_LOOK.x, -s * MOST_LOOK.y), LEAN_THROWN * 0.6);
+        } else if caught(p) {
+            // The launch will most likely go on the same way.
+            to = V2::new(self.look.x, 0.0);
+        }
+        self.cushion.feel(p, dt);
+        self.look += (to - self.look) * (1.0 - (-quick * dt).exp());
+        let new = self.see();
+        self.before = std::mem::replace(&mut self.after, new);
+        // Things that jump back to where they started should not be drawn on their way.
+        for (b, a) in self.before.crumbles.iter_mut().zip(&self.after.crumbles) {
+            if *a == V2::ZERO {
+                *b = V2::ZERO;
+            }
+        }
+    }
+
+    fn notice(&mut self, audio: &mut Audio) {
+        let mut rung = false;
+        for e in &self.sim.events {
+            let mut effect = |what| self.effects.push(Effect { what, age: 0.0 });
+            let (sound, spread) = match *e {
+                // Each hop of a chain sounds a little higher than the last.
+                Event::Hop(faster) => {
+                    self.tail.glint();
+                    audio.play_at("sfx_jump", 1.0 + 0.8 * faster as f32);
+                    continue;
+                }
+                Event::Jump if self.sim.events.iter().any(|e| matches!(e, Event::Hop(_))) => continue,
+                Event::Jump => ("sfx_jump", 0.05),
+                Event::Stick => ("sfx_stick", 0.05),
+                Event::Kick => {
+                    let v = self.sim.player.body.vel;
+                    self.tail.launch(v.length(), v.x == 0.0);
+                    self.crowd.launch();
+                    // Each step up the ladder of launches is a step up the scale.
+                    let step = colours(v.length()) as usize - 1;
+                    audio.play_step("sfx_note", step);
+                    if std::mem::take(&mut self.tail.gained) {
+                        audio.play_home("sfx_sparkle", 0.0);
+                    }
+                    ("sfx_kick", 0.06)
+                }
+                Event::Hurt => {
+                    self.was_hurt = true;
+                    self.crowd.hurt();
+                    ("sfx_hurt", 0.05)
+                }
+                Event::Spring => ("sfx_spring", 0.05),
+                Event::Crumble => ("sfx_crumble", 0.08),
+                Event::ShardLoose => ("sfx_crumble", 0.1),
+                Event::Shatter(at) => {
+                    effect(Passing::Shards(at));
+                    ("sfx_shatter", 0.08)
+                }
+                Event::Bounce { at, normal, speed } => {
+                    effect(Passing::Boing(at, normal));
+                    self.crowd.launch();
+                    audio.play_at("sfx_boing", 0.8 + 0.4 * (speed / 1600.0).min(1.0) as f32);
+                    continue;
+                }
+                Event::Hook(_) => ("sfx_hook", 0.05),
+                Event::LetGo(_) => ("sfx_letgo", 0.05),
+                Event::Pop(at) => {
+                    effect(Passing::Burst(at));
+                    ("sfx_pop", 0.08)
+                }
+                Event::Load(_) => ("sfx_load", 0.03),
+                Event::Fire { at, angle, marker } => {
+                    effect(Passing::Smoke(at, angle, marker));
+                    if marker.is_some_and(|m| !on_the_mark(m)) {
+                        // More of a pop than a bang.
+                        audio.play_at("sfx_boom", 1.7);
+                        continue;
+                    }
+                    ("sfx_boom", 0.05)
+                }
+                Event::Tear(i) => {
+                    let sheet = &self.sim.gadgets.papers[i];
+                    // Where the unicorn went through, which may be a long way from its middle.
+                    let at = self.sim.player.rect().centre().clamp(sheet.rect.min, sheet.rect.max);
+                    effect(Passing::Scraps(at, self.sim.level.papers[i].is_gold()));
+                    self.crowd.launch();
+                    ("sfx_tear", 0.08)
+                }
+                Event::Rip(_) => ("sfx_rip", 0.08),
+                // Blink coming back has a sound of its own.
+                Event::PickUp => continue,
+                Event::Laugh => {
+                    self.was_hurt = true;
+                    ("sfx_spring", 0.05)
+                }
+                Event::Ring(at) => {
+                    effect(Passing::Ring(at));
+                    // Bells side by side can be struck together, and that is one note of the tune.
+                    if !std::mem::replace(&mut rung, true) {
+                        audio.play_home("sfx_bell", BELLS[self.rings as usize % BELLS.len()]);
+                        self.rings += 1;
+                    }
+                    continue;
+                }
+                Event::Blink { from, to, down, pose, facing } => {
+                    effect(Passing::Splat(from - V2::new(0.0, if down { 25.0 } else { 0.0 })));
+                    effect(Passing::Trail { from, to, pose, facing });
+                    // A blink is a teleport: don't draw the unicorn sliding between the two places.
+                    self.before = self.after.clone();
+                    self.tail_at.at += to - from;
+                    self.crowd.blink();
+                    ("sfx_blink", 0.04)
+                }
+            };
+            audio.play(sound, spread);
+        }
+    }
+
+    /// Moves on things that are only for show, to how they should look when the unicorn is drawn
+    /// `t` of the way between the last two ticks. `watching` is how long that takes for the crowd,
+    /// who carry on as usual when time slows down.
+    pub fn animate(&mut self, dt: f32, watching: f32, t: f64) {
+        self.age += dt as f64;
+        let to = pull(&self.sim, self.player_at(t));
+        self.tail.animate(&self.tail_at, &to, &self.sim.player, dt);
+        self.tail_at = to;
+        let finished = self.sim.outcome == Outcome::Finished;
+        self.crowd.animate(watching, to.at, self.tail.lit(), finished);
+        for e in &mut self.effects {
+            e.age += dt;
+        }
+        self.effects.retain(|e| e.age < e.life());
+        let at = self.sim.player.body.pos;
+        let toward = |v: &mut f32, to: f32, by: f32| *v += (to - *v).clamp(-by, by);
+        for ((x, y, _), open) in self.sim.level.hints.iter().zip(&mut self.hints) {
+            let near = (at.x - (*x as f64 * 64.0 + 32.0)).abs() < 460.0 && (at.y - *y as f64 * 64.0).abs() < 460.0;
+            toward(open, near as i32 as f32, dt * 5.0);
+        }
+        for ((x, y, scale), open) in self.sim.level.eyes.iter().zip(&mut self.eyes) {
+            let near = at.distance(V2::new(*x, *y) * 64.0) < 620.0 * scale;
+            toward(open, near as i32 as f32, dt * 3.5);
+        }
+    }
+
+    /// How far between the last two ticks `now` is.
+    pub fn between(&self, now: Instant) -> f64 {
+        let t = now.saturating_duration_since(self.due).as_secs_f64() / self.tick().as_secs_f64();
+        // The last picture of a run is the very moment it touched the goal.
+        t.clamp(0.0, if self.sim.outcome == Outcome::Finished { self.sim.touched } else { 1.0 })
+    }
+
+    pub fn player_at(&self, t: f64) -> V2 {
+        self.before.pos.lerp(self.after.pos, t)
+    }
+
+    /// The middle of the screen.
+    pub fn camera_at(&self, t: f64) -> V2 {
+        self.before.camera.lerp(self.after.camera, t)
+    }
+
+    pub fn shard_at(&self, i: usize, t: f64) -> f64 {
+        self.before.shards[i] + (self.after.shards[i] - self.before.shards[i]) * t
+    }
+
+    pub fn crumble_at(&self, i: usize, t: f64) -> V2 {
+        self.before.crumbles[i].lerp(self.after.crumbles[i], t)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::assets;
+    use crate::engine::input::KeyCode;
+
+    fn play(now: Instant) -> Play {
+        let level = Level::parse("01", &assets::text("levels/01_first_gallop.lvl")).unwrap();
+        Play::new(Arc::new(level), 0, 5, Mods::default(), now)
+    }
+
+    fn key(at: Instant, k: KeyCode, down: bool) -> Happened {
+        Happened { at, what: What::Key(k, down) }
+    }
+
+    /// The point of the whole input design: a run comes out the same however fast frames are drawn.
+    #[test]
+    fn frame_rate_changes_nothing() {
+        let run = |frames_a_second: f64| {
+            let start = Instant::now();
+            let ms = |t: u64| start + Duration::from_micros(t * 1000 + 300);
+            let mut p = play(start);
+            let mut inputs: VecDeque<Happened> = [
+                key(ms(50), KeyCode::KeyD, true),
+                key(ms(903), KeyCode::Space, true),
+                key(ms(1101), KeyCode::Space, false),
+                key(ms(1500), KeyCode::Space, true),
+                key(ms(1502), KeyCode::Space, false),
+                key(ms(2203), KeyCode::KeyD, false),
+            ]
+            .into();
+            let (mut hands, mut audio, mut queue) = (Hands::default(), Audio::silent(), VecDeque::new());
+            let mut frame = 0;
+            while p.sim.ticks < 700 {
+                frame += 1;
+                let now = start + Duration::from_secs_f64(frame as f64 / frames_a_second);
+                while inputs.front().is_some_and(|h| h.at <= now) {
+                    queue.extend(inputs.pop_front());
+                }
+                p.advance(now, &mut queue, &mut hands, &Bindings::default(), &mut audio);
+            }
+            // Fast frames may stop a tick or two later than slow ones, so compare at one tick.
+            (p.sim.ticks, p.sim.player.body.pos)
+        };
+        let smooth = run(240.0);
+        assert_eq!(smooth.0, 700);
+        for fps in [1000.0, 2411.0] {
+            assert_eq!(run(fps), smooth, "{fps} frames a second");
+        }
+        // 30 frames a second plays eight ticks a frame, and still gets there exactly.
+        let (ticks, slow) = run(30.0);
+        assert!(ticks >= 700 && slow.x.is_finite());
+    }
+
+    #[test]
+    fn slow_frames_put_presses_in_the_right_tick() {
+        // One long frame against many short ones, over the same 90 ms.
+        let path = |step: u64| {
+            let start = Instant::now();
+            let mut p = play(start);
+            let (mut hands, mut audio) = (Hands::default(), Audio::silent());
+            let mut inputs: VecDeque<Happened> =
+                [key(start + Duration::from_millis(20), KeyCode::KeyD, true), key(start + Duration::from_millis(61), KeyCode::Space, true)].into();
+            let mut queue = VecDeque::new();
+            for t in (step..=90).step_by(step as usize) {
+                let now = start + Duration::from_millis(t);
+                while inputs.front().is_some_and(|h| h.at <= now) {
+                    queue.extend(inputs.pop_front());
+                }
+                p.advance(now, &mut queue, &mut hands, &Bindings::default(), &mut audio);
+            }
+            (p.sim.ticks, p.sim.player.body.pos, p.sim.player.body.vel)
+        };
+        assert_eq!(path(90), path(1));
+    }
+
+    #[test]
+    fn restarting_is_instant_and_leaves_nothing_behind() {
+        let start = Instant::now();
+        let mut p = play(start);
+        let (mut hands, mut audio) = (Hands::default(), Audio::silent());
+        let fresh = p.sim.player.body.pos;
+        let mut queue: VecDeque<Happened> = [key(start + Duration::from_millis(1), KeyCode::KeyD, true)].into();
+        for t in 1..60 {
+            p.advance(start + Duration::from_millis(t * 16), &mut queue, &mut hands, &Bindings::default(), &mut audio);
+        }
+        assert!(p.sim.player.body.pos.x > fresh.x + 200.0);
+        let played = p.sim.ticks;
+        p.restart();
+        assert_eq!((p.sim.ticks, p.sim.player.body.pos, p.lost), (0, fresh, played));
+        assert_eq!(p.player_at(0.0), fresh, "not drawn sliding back");
+    }
+
+    /// Slowing down at the finish is only for the eyes: every tick is the same, and so is the time.
+    #[test]
+    fn time_slows_at_the_goal_and_the_clock_does_not_mind() {
+        let run = |slows: bool| {
+            let start = Instant::now();
+            let mut p = play(start);
+            p.autoplay(Style::Fast);
+            p.slows = slows;
+            let (mut path, mut slowest, mut frames) = (Vec::new(), 1.0f64, 0);
+            let mut done = None;
+            while done.is_none() && frames < 60_000 {
+                frames += 1;
+                let now = start + Duration::from_micros(frames * 1000);
+                done = p.advance(now, &mut VecDeque::new(), &mut Hands::default(), &Bindings::default(), &mut Audio::silent());
+                slowest = slowest.min(p.pace);
+                path.push(p.sim.player.body.pos);
+            }
+            assert_eq!(done, Some(Signal::Finished));
+            path.dedup();
+            (p.sim.ticks, path, slowest, frames)
+        };
+        let (plain, slow) = (run(false), run(true));
+        assert_eq!((plain.0, &plain.1), (slow.0, &slow.1), "the same run, tick for tick");
+        assert!(plain.2 == 1.0 && slow.2 < 0.15, "{} {}", plain.2, slow.2);
+        let longer = slow.3 - plain.3;
+        assert!((300..700).contains(&longer), "{longer} ms of suspense");
+    }
+
+    #[test]
+    fn a_long_stall_slows_the_game_instead_of_playing_on_unseen() {
+        let start = Instant::now();
+        let mut p = play(start);
+        let mut queue = [key(start, KeyCode::KeyD, true)].into();
+        p.advance(start + Duration::from_secs(5), &mut queue, &mut Hands::default(), &Bindings::default(), &mut Audio::silent());
+        assert!((1..=24).contains(&p.sim.ticks), "{}", p.sim.ticks);
+    }
+
+    /// The clock starts with the first thing the player does, whatever that is, and nothing in the
+    /// level moves before then.
+    #[test]
+    fn everything_waits_for_the_first_press() {
+        let level = Arc::new(Level::parse("16", &assets::text("levels/16_shy_anemones.lvl")).unwrap());
+        for (first, moves) in [(KeyCode::KeyD, true), (KeyCode::KeyA, true), (KeyCode::Space, true), (KeyCode::ShiftLeft, false), (KeyCode::ArrowDown, false)] {
+            let start = Instant::now();
+            let mut p = Play::new(level.clone(), 0, 5, Mods::default(), start);
+            let (mut hands, mut audio, mut queue) = (Hands::default(), Audio::silent(), VecDeque::new());
+            let mut now = start;
+            let mut run = |p: &mut Play, ms: u64, queue: &mut VecDeque<Happened>| {
+                for _ in 0..ms {
+                    now += Duration::from_millis(1);
+                    p.advance(now, queue, &mut hands, &Bindings::default(), &mut audio);
+                }
+                now
+            };
+            let spawn = p.sim.player.body.pos;
+            let at = run(&mut p, 3700, &mut queue);
+            assert_eq!((p.sim.ticks, p.sim.player.body.pos), (0, spawn), "nothing has happened yet");
+            assert!(p.sim.player.body.on_floor && p.sim.gadgets.anemones.iter().all(|a| a.frame == 0));
+            // Being impatient is not a try.
+            queue.push_back(key(at, KeyCode::KeyR, true));
+            queue.push_back(key(at, KeyCode::KeyR, false));
+            let at = run(&mut p, 300, &mut queue);
+            assert_eq!((p.sim.ticks, p.tries, p.lost), (0, 1, 0));
+            queue.push_back(key(at, first, true));
+            run(&mut p, 250, &mut queue);
+            assert!((59..=61).contains(&p.sim.ticks), "{first:?}: a quarter of a second, not {}", p.sim.ticks);
+            assert_eq!(p.sim.player.body.pos != spawn, moves, "{first:?}");
+            // A jump first of all is a jump, from the ground.
+            assert_eq!(first == KeyCode::Space, p.sim.player.body.pos.y < spawn.y - 40.0);
+            // And it can be played back exactly.
+            let again = p.attempt.tape.play(&level, 5, &Mods::default(), |_| ());
+            assert_eq!((again.ticks, again.player.body.pos, again.player.body.vel), (p.sim.ticks, p.sim.player.body.pos, p.sim.player.body.vel));
+        }
+    }
+}

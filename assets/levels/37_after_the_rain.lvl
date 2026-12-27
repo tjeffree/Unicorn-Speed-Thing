@@ -1,0 +1,62 @@
+name After the Rain
+biome rainbow
+tags run jump slope rainbow ceiling-kick
+size 248 50
+spawn 5 18
+goal 236 38
+
+# Solid ground everywhere: nothing here can hurt. One roof to launch from, then four rainbows, and
+# each throws you further than the last if you land where the next one falls away.
+rock 0 18 28 32
+rock 10 14 5 1
+boost 10 15 5 3
+
+up26 28 18 4 rainbow
+rainbow 36 14 2 36
+down26 38 14 12 rainbow
+rock 62 26 14 24
+
+up26 76 26 5 rainbow
+rainbow 86 21 2 29
+down26 88 21 4 rainbow
+rock 96 25 8 25
+up26 104 25 4 rainbow
+rainbow 112 21 2 29
+down26 114 21 15 rainbow
+rock 144 36 6 14
+
+up26 150 36 4 rainbow
+rainbow 158 32 2 18
+down26 160 32 3 rainbow
+rock 166 35 24 15
+up26 190 35 6 rainbow
+rainbow 202 29 2 21
+down26 204 29 9 rainbow
+rock 222 38 26 12
+
+hint 8 18 Launch, jump off the top,\nland where it falls away
+
+prop puddle 68 26
+prop sunflower 72 26
+prop tree_a 100 25
+prop puddle 146 36
+prop tree_b 172 35
+prop sunflower 180 35
+prop puddle 184 35
+prop arch 238 38
+
+way 236 38
+
+[fast]
+# Timings found by `tune` for 240 ticks a second.
+right
+until x>=7.1 floor
+ceiling
+until x>=37.4 floor
+jump 41
+until floor
+until x>=85.1 floor
+jump 28
+until floor
+until x>=159.9 floor
+jump 61

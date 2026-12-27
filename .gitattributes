@@ -1,0 +1,6 @@
+# The same line endings everywhere, whatever the system.
+* text=auto eol=lf
+*.png binary
+*.wav binary
+*.ttf binary
+*.ico binary

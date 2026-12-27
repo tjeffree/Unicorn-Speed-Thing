@@ -1,0 +1,170 @@
+name Carillon
+biome hushbell
+tags finale bell chain climb descent launch
+size 250 40
+spawn 4 20
+goal 239 15
+
+# The bells are the only floor. Everything between them has to be rung, so keep the tune going. A bell
+# is a safe place to stand for as long as you like.
+rock 0 20 10 20
+bell 8 17
+bell 10 20
+bell 11 20
+chime 12 20 9
+bell 21 20
+bell 22 20
+bell 26 17
+chime 23 20 9
+bell 32 20
+bell 33 20
+
+# Up.
+chime 35 19 5
+chime 41 18 5
+bell 47 17
+bell 48 17
+chime 50 16 5
+chime 56 15 5
+bell 62 14
+bell 63 14
+bell 67 11
+chime 64 14 8
+bell 72 14
+bell 73 14
+chime 74 14 6
+
+# And down, by way of the great bell, to the only roof on the way. Leap off at launch speed and you fly
+# right over both and land on the bridge beyond, with the last ring still going.
+bell 82 20
+bell 83 20
+bell 84 20
+bell 85 20
+bell 86 20
+bell 87 20
+rock 83 28 16 12
+bell 99 28
+bell 100 28
+chime 101 28 6
+bell 107 28
+bell 108 28
+
+# Up again.
+chime 109 28 4
+chime 114 27 6
+bell 121 26
+bell 122 26
+bell 127 23
+chime 123 26 9
+bell 132 26
+bell 133 26
+chime 135 25 6
+bell 142 24
+bell 143 24
+chime 145 23 6
+bell 152 22
+bell 153 22
+bell 158 19
+chime 154 22 12
+bell 166 22
+bell 167 22
+
+# A dip to walk through, or to fly across.
+chime 169 24 5
+bell 174 24
+bell 175 24
+chime 176 24 5
+chime 182 23 5
+bell 188 22
+bell 189 22
+
+# The scale, one bell to a step.
+bell 192 21
+bell 193 21
+bell 194 21
+bell 198 20
+bell 199 20
+bell 200 20
+bell 204 19
+bell 205 19
+bell 206 19
+bell 210 18
+bell 211 18
+bell 212 18
+bell 216 17
+bell 217 17
+bell 218 17
+bell 222 16
+bell 223 16
+bell 224 16
+rock 228 15 22 25
+
+arrow 6 20 right
+arrow 95 28 right
+arrow 232 15 right
+
+prop lamp_post 2 20
+prop snowman 86 28
+prop lantern 230 15
+prop well 245 15
+
+way 94 28
+way 239 15
+
+[fast]
+# Timings found by `tune`.
+right
+until x>=6.5 floor
+ceiling
+until x>=23.7 floor
+ceiling
+until x>=28.7 floor
+jump 10
+until x>=32.6 floor
+jump 5
+until x>=39.9 floor
+jump 5
+until x>=43.1 floor
+jump 6
+until x>=48.7 floor
+jump 6
+until x>=57.8 floor
+jump 7
+until x>=62.2 floor
+ceiling
+until x>=79.2 floor
+jump 49
+until x>=107.1 floor
+jump 9
+until x>=116.7 floor
+jump 8
+until x>=123.6 floor
+ceiling
+until x>=131.3 floor
+jump 5
+until x>=134.1 floor
+jump 5
+until x>=142.1 floor
+jump 6
+until x>=146.9 floor
+jump 7
+until x>=155.1 floor
+ceiling
+until x>=166.5 floor
+jump 15
+until x>=173.2 floor
+jump 21
+until x>=190.7 floor
+jump 5
+until x>=192.5 floor
+jump 6
+until x>=201.2 floor
+jump 56
+until x>=204.8 floor
+jump 5
+until x>=206.3 floor
+jump 6
+until x>=213.1 floor
+jump 28
+until x>=218.2 floor
+jump 67

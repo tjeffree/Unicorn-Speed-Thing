@@ -1,0 +1,179 @@
+name The Tall Pine
+biome pinelight
+tags jump climb wall-kick blink
+size 44 64
+spawn 4 60
+goal 21 12
+
+rock 0 60 44 4
+rock 25 57 19 3
+rock 10 59 9 1
+rock 13 58 6 1
+rock 16 57 3 1
+
+# The trunk, with a hollow through it every 9 rows.
+wood 19 12 6 48
+cut 19 54 6 3
+cut 19 45 6 3
+cut 19 36 6 3
+cut 19 27 6 3
+cut 19 18 6 3
+boost 19 54 6 3
+boost 19 45 6 3
+boost 19 36 6 3
+boost 19 27 6 3
+boost 19 18 6 3
+
+# Right side, hollow 1 up to hollow 2: a mound of roots, solid to the ground.
+rock 26 56 18 4
+rock 30 55 14 5
+rock 34 54 10 6
+rock 35 53 9 7
+rock 36 52 8 8
+rock 37 51 7 9
+wood 31 50 3 1
+wood 27 49 3 1
+
+# Left side, hollow 2 up to hollow 3.
+wood 15 47 3 1
+wood 11 46 3 1
+wood 9 45 1 2
+wood 8 44 1 3
+wood 7 43 1 3
+wood 4 42 3 3
+wood 10 41 3 1
+wood 14 40 3 1
+
+# Right side, hollow 3 up to hollow 4.
+wood 26 38 3 1
+wood 30 37 3 1
+wood 34 36 1 2
+wood 35 35 1 3
+wood 36 34 1 3
+wood 37 33 3 3
+wood 31 32 3 1
+wood 27 31 3 1
+
+# Left side, hollow 4 up to hollow 5.
+wood 15 29 3 1
+wood 11 28 3 1
+wood 9 27 1 2
+wood 8 26 1 3
+wood 7 25 1 3
+wood 4 24 3 3
+wood 10 23 3 1
+wood 14 22 3 1
+
+# Right side, hollow 5 up to the crown.
+wood 26 20 3 1
+wood 30 19 3 1
+wood 34 18 1 2
+wood 35 17 1 3
+wood 36 16 1 3
+wood 37 15 3 3
+wood 31 14 3 1
+wood 27 13 3 1
+
+hint 7 60 Up through the hollows we go!
+hint 21 57 Stick to the trunk outside and\nlaunch straight up it
+arrow 17 57 right
+arrow 38 51 left
+arrow 5 42 right
+arrow 38 33 left
+arrow 5 24 right
+arrow 38 15 left
+
+prop pine_c 41 51
+prop pine_crown 22 12
+
+way 23 57
+way 38 51
+way 20 48
+way 5 42
+way 23 39
+way 38 33
+way 20 30
+way 5 24
+way 23 21
+way 38 15
+way 21 12
+
+[fast]
+right
+auto on
+until x>=22
+# storey 1
+right
+auto on
+until x>=26.20 floor y<=56.1
+auto off
+left
+wait 10
+jump 24
+wallkick up
+wait 5
+right
+wait 4
+left
+wallkick up
+until floor y<=48.1
+# storey 2
+left
+auto on
+until x<=17.21 floor y<=47.1
+auto off
+right
+wait 10
+jump 24
+wallkick up
+wait 5
+left
+wait 4
+right
+wallkick up
+until floor y<=39.1
+# storey 3
+right
+auto on
+until x>=26.20 floor y<=38.1
+auto off
+left
+wait 10
+jump 24
+wallkick up
+wait 5
+right
+wait 4
+left
+wallkick up
+until floor y<=30.1
+# storey 4
+left
+auto on
+until x<=17.21 floor y<=29.1
+auto off
+right
+wait 10
+jump 24
+wallkick up
+wait 5
+left
+wait 4
+right
+wallkick up
+until floor y<=21.1
+# storey 5
+right
+auto on
+until x>=26.20 floor y<=20.1
+auto off
+left
+wait 10
+jump 24
+wallkick up
+wait 5
+right
+wait 4
+left
+wallkick up
+until floor y<=12.1

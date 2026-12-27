@@ -1,0 +1,80 @@
+name Sirocco
+biome dunes
+tags wind gap hazard wall-kick drop-kick
+size 152 36
+spawn 5 11
+goal 8 27
+
+# Out on the high road with the wind...
+rock 0 11 22 4
+wind 15 7 13 4 right
+rock 26 11 18 4
+wind 38 7 12 4 right
+rock 48 10 20 5
+rock 58 9 1 1
+wind 62 6 12 4 right
+rock 72 11 22 4
+wind 88 7 12 4 right
+rock 98 11 20 4
+rock 121 11 24 4
+rock 150 0 2 36
+
+# ...down the cliff, and home with the wind that blows back.
+rock 126 27 24 9
+wind 118 23 12 4 left
+rock 100 27 22 9
+wind 92 23 12 4 left
+rock 76 28 20 8
+rock 84 27 1 1
+wind 68 24 12 4 left
+rock 48 27 24 9
+wind 40 23 12 4 left
+rock 0 27 44 9
+bramble 22 27 2
+
+rock 29 7 4 1
+boost 29 8 4 3
+rock 75 7 4 2
+boost 75 9 4 2
+rock 123 7 5 2
+boost 123 9 5 2
+rock 113 23 5 2
+boost 113 25 5 2
+rock 64 23 5 2
+boost 64 25 5 2
+rock 34 23 5 2
+boost 34 25 5 2
+
+hint 9 11 Out with the wind...
+hint 140 11 ...and home with it.\nCatch the cliff on the way down!
+arrow 143 11 right
+arrow 146 27 left
+
+prop ribcage 106 11
+prop horn_big_l 13 27
+prop horn_big 54 10
+
+way 148 27
+way 8 27
+
+[fast]
+right
+auto on
+until x>=28 floor
+ceiling
+until x>=74 floor
+ceiling
+until x>=122.2 floor
+ceiling
+until x>=142
+auto off
+until x>=149.2
+restick right
+wallkick left
+auto on
+until x<=118.4 floor
+ceiling
+until x<=69.4 floor
+ceiling
+until x<=39.4 floor
+ceiling

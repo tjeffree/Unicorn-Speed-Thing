@@ -1,0 +1,184 @@
+name First Gallop
+biome pinelight
+tags run jump slope ceiling-kick
+size 168 22
+spawn 5 17
+goal 156 17
+
+# Starting post: turn round, stab it and launch.
+wood 3 12 1 5
+
+# Ground path: 1-tile steps and shallow dips, nothing to fall into.
+rock 0 17 18 5
+rock 18 16 6 6
+up26 24 16 3
+rock 30 13 9 9
+down45 39 13 4
+rock 43 17 9 5
+rock 52 18 2 4
+rock 54 17 12 5
+rock 66 16 8 6
+rock 74 18 3 4
+rock 77 17 3 5
+rock 80 16 14 6
+rock 94 15 10 7
+down26 104 15 1
+rock 106 16 16 6
+rock 122 15 8 7
+rock 130 14 8 8
+down26 138 14 3
+rock 144 17 24 5
+rock 150 16 1 1
+
+# High branches, reached from the first hilltop. The canopy over the second one is the first launch
+# spot; the lower ones after it add speed on top, for anyone who can hit them cleanly.
+wood 42 12 10 1
+wood 54 11 12 1
+wood 57 7 8 1
+boost 57 8 8 3
+wood 72 11 15 1
+wood 76 8 6 1
+boost 76 9 6 2
+wood 93 10 10 1
+wood 98 9 2 1
+wood 110 10 14 1
+wood 113 7 6 1
+boost 113 8 6 2
+
+hint 9 17 Move: {move}\nJump: {jump}
+hint 20 16 Hold jump to go higher
+hint 45 17 Press {restart} to restart at any time
+hint 55 11 Low ceiling! Jump and hold {kick} to stick,\nthen press it again to launch
+arrow 37 13 right
+arrow 147 17 right
+
+prop pine_arch 157 17
+prop pine_c 33 13
+prop log 60 17
+prop split_boulder 100 15
+
+way 156 17
+
+[fast]
+# Timings found by `tune` for 240 ticks a second.
+left
+auto on 5.1 10.5
+wait 9
+jump 54
+jump 9
+auto on 2.7 11.8
+jump 3
+jump 74
+wait 1
+wallkick right
+auto on 4.6 16.3
+jump 5
+jump 14
+wait 18
+jump 15
+auto on 3.3 13.6
+jump 30
+auto on 5.5 2.7
+jump 31
+jump 14
+until x>=55.7 floor
+auto on 4.0 1.9
+auto on 2.6 10.0
+kick on
+auto on 0.0 25.5
+jump 31
+wait 7
+auto on 3.0 9.0
+jump 24
+auto on 0.0 10.2
+jump 39
+wait 9
+auto on 1.8 12.5
+wait 2
+jump 57
+auto on 3.2 11.9
+jump 76
+auto on 3.2 10.8
+auto on 2.9 10.5
+auto on 4.6 9.3
+until stuck
+jump 6
+jump 39
+jump 20
+kick off
+jump 7
+jump off
+wait 1
+kick on
+wait 9
+wait 1
+kick off
+jump 5
+jump 21
+until x>=73.6 floor
+kick on
+jump 16
+jump 10
+until stuck
+kick off
+jump 38
+jump 16
+jump off
+wait 1
+kick on
+wait 5
+jump 15
+jump 14
+wait 36
+jump 5
+wait 48
+wait 9
+until x>=105.3 floor
+jump 4
+wait 1
+jump 58
+jump 38
+jump 20
+wait 3
+jump 43
+wait 13
+until stuck
+jump 88
+wait 1
+auto on 7.3 7.3
+auto on 1.0 9.3
+auto on 3.1 8.0
+kick off
+wait 17
+auto on 2.2 7.9
+wait 8
+auto on 4.8 10.4
+wait 8
+auto on 2.6 8.0
+auto on 2.1 3.6
+jump 44
+auto on 7.1 21.1
+wait 11
+jump off
+wait 12
+wait 28
+jump 37
+wait 18
+jump 27
+jump 16
+auto on 2.3 12.5
+jump 17
+jump 35
+auto on 9.7 7.6
+wait 25
+jump 12
+jump 26
+wait 20
+wait 12
+kick on
+jump 46
+wait 4
+jump 5
+auto on 0.2 5.3
+auto on 10.7 12.5
+kick off

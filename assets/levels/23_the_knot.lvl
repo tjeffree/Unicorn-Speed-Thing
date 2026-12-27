@@ -1,0 +1,98 @@
+name The Knot
+biome tangle
+tags climb blink wall-kick chain
+size 42 72
+spawn 6 64
+goal 37 9
+
+# Starting post: turn round, stab it and launch.
+wood 4 60 1 4
+
+# Safe: back and forth, a blink at the end of every page.
+rock 0 64 42 8
+rock 0 0 2 64
+wood 2 59 20 1
+wood 2 54 20 1
+wood 2 49 20 1
+wood 2 44 20 1
+wood 2 39 20 1
+wood 2 34 20 1
+wood 2 29 20 1
+wood 2 24 20 1
+wood 2 19 20 1
+wood 2 14 20 1
+wood 2 9 20 1
+
+# Each sparkle is beside the next blink, so every page has to be crossed.
+sparkle 5 57.5
+sparkle 18 52.5
+sparkle 5 47.5
+sparkle 18 42.5
+sparkle 5 37.5
+sparkle 18 32.5
+sparkle 5 27.5
+sparkle 18 22.5
+sparkle 5 17.5
+sparkle 18 12.5
+
+# Fast: straight up the heart of the knot, wall to wall. Nothing to stand on until the top.
+rock 22 9 2 51
+rock 24 9 3 1
+rock 30 9 12 55
+
+hint 10 64 Blink up from the end of each page
+hint 26 64 Or kick up the middle.\nDon't stop kicking
+arrow 18 64 up
+
+prop doorway 18 64
+prop knot 40 9
+prop bulb 32 9
+
+way 18 59 blinkup
+way 5 54 blinkup
+way 18 49 blinkup
+way 5 44 blinkup
+way 18 39 blinkup
+way 5 34 blinkup
+way 18 29 blinkup
+way 5 24 blinkup
+way 18 19 blinkup
+way 5 14 blinkup
+way 18 9 blinkup
+way 37 9
+
+[fast]
+# Timings found by `tune` for 240 ticks a second.
+left
+jump 11
+wait 14
+jump 38
+auto on 0.1 9.7
+wallkick right
+right
+auto on 2.9 3.4
+jump 22
+jump 10
+jump 44
+auto on 5.2 9.4
+until x>=22.3 floor
+jump 26
+auto on 1.1 8.1
+wallkick up
+rekick up
+rekick up
+rekick up
+rekick up
+rekick up
+rekick up
+auto on 4.2 8.0
+rekick up
+rekick up
+rekick up
+rekick up
+rekick up
+wait 4
+auto on 2.1 6.2
+rekick up
+jump 28
+rekick up

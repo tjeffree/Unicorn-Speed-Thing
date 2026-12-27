@@ -1,0 +1,23 @@
+name Admired
+biome deep
+size 46 11
+spawn 2 10
+
+# Blink up, launch close over the spikes, and blink again.
+rock 0 10 46 1
+rock 5 7 41 1
+rock 11 4 4 1
+bramble 21 7 2
+rock 22 2 24 1
+
+[fast]
+right
+until x>=5.4
+jumpblink
+until x>=10.6 floor
+ceiling
+until x>=18.6
+jump 14
+wait 17
+jump 4
+wait 55

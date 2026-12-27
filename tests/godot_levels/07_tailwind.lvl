@@ -1,0 +1,58 @@
+name Tailwind
+biome dunes
+tags run jump wind gap ceiling-kick
+size 194 22
+spawn 5 16
+goal 184 16
+
+# Every gap is as wide as a jump gets without help. The wind makes them easy.
+rock 0 16 20 6
+wind 13 12 13 4 right
+rock 24 16 14 6
+rock 31 15 3 1
+wind 33 12 11 4 right
+rock 42 16 12 6
+up26 54 16 2
+rock 58 14 12 8
+wind 65 10 11 4 right
+rock 74 15 16 7
+rock 81 14 1 1
+rock 90 17 8 5
+rock 98 16 12 6
+wind 105 12 11 4 right
+rock 114 16 20 6
+wind 129 12 11 4 right
+rock 138 15 14 7
+rock 143 14 1 1
+wind 147 11 11 4 right
+rock 156 16 38 6
+rock 172 15 1 1
+
+# Launch spots: one easy, then two low ones.
+rock 60 10 4 1
+boost 60 11 4 3
+rock 117 12 5 2
+boost 117 14 5 2
+rock 159 12 5 2
+boost 159 14 5 2
+
+hint 9 16 The wind carries runners.\nJump with it!
+hint 45 16 Low ledges launch you: hold {kick},\nthen press it again
+arrow 51 16 right
+arrow 176 16 right
+
+prop horn_big 102 16
+prop ribcage 126 16
+prop horn_big_l 187 16
+
+way 184 16
+
+[fast]
+right
+auto on
+until x>=58.8 floor
+ceiling
+until x>=116.4 floor
+ceiling
+until x>=158.4 floor
+ceiling

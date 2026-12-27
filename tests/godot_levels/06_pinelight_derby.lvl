@@ -1,0 +1,77 @@
+name Pinelight Derby
+biome pinelight
+tags run jump gap slope hazard ceiling-kick wall-kick
+size 120 36
+spawn 4 30
+goal 8 13
+
+# Out along the ground.
+rock 0 30 22 6
+wood 11 26 8 1
+boost 11 27 8 3
+wood 44 25 4 1
+boost 44 26 4 2
+rock 63 27 1 1
+wood 83 27 4 1
+boost 83 28 4 2
+rock 25 30 14 6
+bramble 35 30 2
+up26 39 30 2
+rock 43 28 12 8
+rock 58 28 10 8
+down26 68 28 2
+rock 72 30 16 6
+bramble 79 30 2
+up26 88 30 4
+up45 96 26 6
+rock 102 20 4 16
+up45 106 20 5
+rock 111 15 9 21
+rock 118 4 2 11
+
+# Back through the treetops.
+wood 102 14 6 1
+wood 87 13 12 1
+wood 75 14 9 1
+wood 63 13 9 1
+wood 49 14 11 1
+wood 35 13 11 1
+wood 26 14 6 1
+wood 4 13 19 1
+wood 92 10 5 1
+boost 92 11 5 2
+wood 67 12 1 1
+wood 54 11 5 1
+boost 54 12 5 2
+wood 40 12 1 1
+
+hint 7 30 Out along the ground,\nhome through the treetops
+hint 114 15 Leap back into the treetops!
+arrow 111 15 left
+arrow 85 30 right
+arrow 21 13 left
+
+prop split_boulder 104 20
+prop log 74 30
+prop pine_arch 16 13
+
+way 114 15
+way 110.9 15 leap
+way 8 13
+
+[fast]
+right
+auto on
+until x>=9.6 floor
+ceiling
+until x>=43 floor
+ceiling
+until x>=82.4 floor
+ceiling
+until x>=112 floor
+jump 20
+wallkick left
+until x<=97.4 floor
+ceiling
+until x<=59.4 floor
+ceiling

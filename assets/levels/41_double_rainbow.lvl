@@ -1,0 +1,81 @@
+name Double Rainbow
+biome rainbow
+tags slope rainbow blink lanes
+size 238 66
+spawn 5 26
+goal 226 47
+
+# Two rainbows, one above the other. Fall to the lower, blink to the upper.
+# Up to the upper rainbow.
+rock 0 26 26 40
+wood 10 22 5 1
+boost 10 23 5 3
+up26 26 26 5 rainbow
+rainbow 36 21 26 45
+up26 44 21 3 rainbow
+down26 50 18 3 rainbow
+
+# Through the gap, under the wall, and back up with a blink.
+rainbow 62 26 4 40
+down26 66 26 6 rainbow
+rainbow 78 32 2 34
+up26 80 32 6 rainbow
+rainbow 92 26 10 40
+rainbow 70 21 32 1
+rock 70 0 2 21
+sparkle 86 27.2
+
+# Land where the upper one falls away.
+rainbow 102 21 2 45
+down26 104 21 13 rainbow
+rainbow 130 34 12 32
+
+# Again, faster.
+rainbow 142 39 6 27
+down26 148 39 6 rainbow
+rainbow 160 45 2 21
+up26 162 45 6 rainbow
+rainbow 174 39 10 27
+rainbow 154 34 30 1
+rock 154 0 2 34
+sparkle 168 40.2
+
+rainbow 184 34 2 32
+down26 186 34 13 rainbow
+rock 212 47 26 19
+
+hint 16 26 Fall to the lower one,\nblink to the upper one
+arrow 96 26 up
+arrow 178 39 up
+
+prop sunflower 22 26
+prop prism 132 34
+prop puddle 136 34
+prop tree_a 218 47
+prop arch 230 47
+
+way 59 21
+way 95 26
+way 98 21 blinkup
+way 139 34
+way 177 39
+way 180 34 blinkup
+way 226 47
+
+[fast]
+# Timings found by `tune` for 240 ticks a second.
+right
+until x>=6.8 floor
+ceiling
+until x>=36.3 floor
+jump 40
+until y>=28.2
+until x>=86.0 floor
+jump 4
+wait 17
+jump 84
+until y>=34.2
+until x>=177.7 floor
+jump 2
+wait 8
+jump 41

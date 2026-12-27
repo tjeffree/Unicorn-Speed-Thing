@@ -1,0 +1,99 @@
+name Last Word
+biome tangle
+tags blink descent drop-kick gap ceiling-kick
+size 200 58
+spawn 5 8
+goal 190 50
+
+# Safe: blink down through the pages, picking up a sparkle on each.
+rock 0 8 42 2
+wood 14 4 4 1
+boost 14 5 4 3
+rock 39 10 3 37
+boost 39 47 3 3
+wood 0 14 39 1
+wood 0 20 39 1
+wood 0 26 39 1
+wood 0 32 39 1
+wood 0 38 39 1
+wood 0 44 39 1
+rock 0 50 42 8
+
+# Each sparkle is beside the next blink, so every page has to be crossed.
+sparkle 10 12.5
+sparkle 30 18.5
+sparkle 10 24.5
+sparkle 30 30.5
+sparkle 10 36.5
+sparkle 30 42.5
+
+# Fast: off the edge and straight down. Catch the wall level with the opening and launch
+# through it at full falling speed. The far wall leans out over the opening, so nobody can drift
+# through. Miss it, and there is only poison.
+rock 47 0 4 29
+rock 49 35 2 10
+pool 42 40 7 2
+rock 42 42 7 3
+rock 46 50 28 8
+wood 78 50 20 2
+wood 101 49 21 2
+wood 126 50 20 2
+# The last word: each lane is walled off in turn, so blink up, then back down, at full tilt.
+wood 106 44 44 1
+rock 118 45 2 4
+rock 143 35 2 9
+sparkle 126 42.5
+wood 149 49 17 2
+rock 170 50 30 8
+
+wood 153 45 4 2
+boost 153 47 4 2
+
+hint 9 8 Six pages down, one blink each
+hint 37 8 Or read the last page first...
+arrow 38 50 right
+
+prop doorway 32 8
+prop doorway 8 14
+prop knot 178 50
+prop vine_a 70 50
+
+way 32 14 blinkdown
+way 8 20 blinkdown
+way 32 26 blinkdown
+way 8 32 blinkdown
+way 32 38 blinkdown
+way 8 44 blinkdown
+way 32 50 blinkdown
+way 112 44 blinkup
+way 137 50 blinkdown
+way 190 50
+
+[fast]
+# Timings found by `tune` for 240 ticks a second.
+right
+until x>=12.7 floor
+kick on
+jump 19
+until stuck
+kick off
+jump off
+wait 2
+kick on
+wait 3
+kick off
+until x>=42.0
+stop
+until y>=11.5
+auto on 1.7 4.9
+left
+wallkick right
+auto on 1.7 9.5
+wait 17
+until x>=95.6 floor
+jump 14
+wait 25
+jump 1
+wait 7
+until x>=125.9 floor
+blinkdown

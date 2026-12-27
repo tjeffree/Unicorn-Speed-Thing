@@ -1,0 +1,44 @@
+# Every biome's first tune, over the chords it had at home. They can all be played in D because each
+# of them was written inside that scale, in one place or another.
+name Every Colour
+bpm 156
+key D major
+space 3 0.34 1.7
+lead horns flute bell lead marimba
+chords pad strings piano organ
+runner pluck marimba harp bell
+bass bass buzz
+run 0 2 3 4 3 2 3 2
+run 0 . 2 3 . 4 2 .
+run 0 2 3 4 5 4 3 2
+run 6 5 4 3 5 4 3 2
+strum x..x..x.
+strum x.x..x..
+walk 1 1 . . . . . 5 .
+walk 2 1 . 8 1 . 1 8 .
+walk 2 1 . . 1 . . 5 .
+walk 3 1 1 8 1 1 1 8 5
+walk 3 1 . 8 1 . 1 8 5
+drums 1 z:x-o-x-o-x-o-x-o-
+drums 1 u:x---x---x---x--- U:--x---x---x---x-
+drums 2 k:x-------x------- t:------x-----x--- z:x-o-x-o-x-o-x-o-
+drums 2 K:x-----------x--- c:--------x------- z:o---x---o---x---
+drums 3 k:x---x---x---x--- s:----x-------x--- h:--x---x---x---xo b:--x---x---x--x--
+drums 3 k:x---x---x---x--- d:x-----x---x----- t:---x--o-x--x-ox- c:----x-------x---
+fill s:--------x-x-xxxx
+fill u:--------x-x-x-x- U:---------x-x-x-x c:------------x---
+part Pinelight
+chords 1 4 6 4 1 4 6 5
+tune 5 - 3 - 2 - 3 - | 5 - 1 - -1 - -2 - | 5 - 3 - 2 - 3 - | 4 - 1 - -1 - -2 - | 5 - 3 - 2 - 3 - | 5 - 1 - -1 - -2 - | 5 - 3 - 2 - 3 - | 5 - 2 - -1 - -2 -
+part Dunes
+chords 5 5 6 5 1 1 6 5
+tune 9 - - 10 9 8 7 - | 8 7 6 - 5 - - - | 6 - 7 8 7 6 - 5 | 5 - - - . . . . | 12 - - 13 12 11 10 - | 11 10 9 - 8 - - - | 10 9 8 7 6 - 7 6 | 5 - - - - - . .
+part Deep
+chords 4 4 5 5 2 2 1 1
+tune 8 - - - 11 - - 10 | 8 - - - - - . . | 9 - - - 12 - - 11 | 9 - - - - - . . | 11 - - - 13 - - 12 | 11 - - 10 9 - - - | 10 - - 9 8 - - 7 | 8 - - - - - . .
+part Tangle
+chords 2 2 1 5 2 2 1 5
+tune . . 2 4 5 - 6 - | 8 - 6 5 6 - - - | . . 5 6 8 - 9 - | 8 6 5 - 7 - - - | . . 2 4 5 - 6 - | 8 - 9 10 9 - - - | 10 - 8 - 6 - 5 6 | 5 - - - - - . .
+part Dawnspire
+chords 1 5 6 4 1 5 4 5
+tune 5 - - 3 5 - 8 - | 7 - - 5 7 - 9 - | 8 - - 6 8 - 10 - | 11 - 10 - 8 - 6 - | 5 - - 3 5 - 8 - | 9 - - 7 9 - 12 - | 11 - 10 - 8 - 6 - | 9 - - - 7 - - -

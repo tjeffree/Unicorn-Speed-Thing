@@ -1,0 +1,36 @@
+name Prism
+bpm 140
+key A mixolydian
+space 3 0.38 1.6
+lead chip horns bell lead
+chords strings organ guitar
+runner pluck vibes kalimba
+bass buzz bass
+run 0 1 2 3 4 5 4 3
+run 0 3 2 4 3 5 4 .
+run 5 4 3 . 4 3 2 .
+run 0 . 3 . 5 . 3 .
+strum x..x..x.
+strum .xx..xx.
+walk 1 1 . . . . . . .
+walk 2 1 . 8 . 1 . 8 .
+walk 2 1 . . 8 . . 1 5
+walk 3 1 1 8 1 5 1 8 1
+walk 3 1 8 1 8 5 8 1 8
+drums 1 h:o-x-o-x-o-x-o-x-
+drums 1 z:xoxoxoxoxoxoxoxo
+drums 2 k:x-------x------- c:----x-------x--- z:o-x-o-x-o-x-o-x-
+drums 2 K:x---x---x---x--- h:--x---x---x---x-
+drums 3 k:x---x---x---x--- c:----x-------x--- H:--x---x---x---x- h:x-o-x-o-x-o-x-o-
+drums 3 k:x-----x-x---x--- s:----x-------x-oo z:xoxoxoxoxoxoxoxo
+fill s:--------xxx-xxxx
+fill c:--------x---x-xx h:xxxxxxxx--------
+part A
+chords 1 7 4 1 1 7 4 4
+tune 5 - 5 3 5 - 8 - | 7 - 4 - 2 - - - | 4 - 4 1 4 - 6 - | 5 - - - 3 - - - | 5 - 5 3 5 - 8 - | 9 - 7 - 4 - - - | 8 - 6 - 4 - 6 - | 8 - - - - - . .
+part B
+chords 6 4 1 7 6 4 7 7
+tune 8 - - 6 8 - 10 - | 11 - - 10 8 - - - | 10 - - 8 5 - 8 - | 9 - - - - - . . | 8 - - 6 8 - 10 - | 11 - - 13 11 - - - | 9 - 11 - 9 - 7 - | 9 - - - - - . .
+part C
+chords 4 4 7 7 1 1 1 1
+tune 6 - - - - - 4 - | 8 - - - - - . . | 7 - - - - - 4 - | 9 - - - - - . . | 8 - - - 5 - - - | 3 - - - - - . . | 5 - - - - - - - | - - - - . . . .

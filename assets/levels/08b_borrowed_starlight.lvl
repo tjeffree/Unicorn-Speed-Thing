@@ -1,0 +1,105 @@
+name Borrowed Starlight
+biome dunes
+tags star wind slope gap ceiling-kick
+size 240 36
+spawn 5 14
+goal 227 24
+
+# A star doubles running speed for 12 seconds, and wind and downhill multiply it again: faster than
+# any launch. Sticking stores the speed you arrive with, so one launch at the right moment keeps
+# borrowed speed after the star has gone out.
+rock 0 14 27 22
+speed 13 13
+
+# Too wide for a plain jump, easy with the star. Every pit has a floor and a ramp out.
+rock 27 17 4 19
+up45 31 17 3
+rock 34 14 12 22
+
+# Wind and downhill together.
+down26 46 14 5
+wind 44 10 18 9 right
+rock 56 19 14 17
+rock 70 22 7 14
+up45 77 22 3
+rock 80 19 16 17
+
+# The bank: a steep hill with the wind behind it, straight into a cave. Stick to its roof on the way
+# in. Jumping off the hill too early hits the cliff instead.
+up26 96 19 3
+rock 102 16 6 20
+down45 108 16 8
+wind 100 12 19 12 right
+rock 116 24 26 12
+rock 119 0 16 21
+boost 119 21 16 3
+
+# Thirteen tiles each: only banked speed flies them. Everyone else goes down and up again.
+rock 142 27 10 9
+rock 144 26 1 1
+up45 152 27 3
+rock 155 24 15 12
+rock 170 27 10 9
+rock 172 26 1 1
+up45 180 27 3
+rock 183 24 14 12
+rock 197 27 10 9
+bramble 203 27 2
+up45 207 27 3
+rock 210 24 30 12
+
+hint 9 14 Catch the star!\nIt burns for twelve seconds
+hint 104 16 Stick at full speed,\nand borrowed speed is yours to keep
+arrow 40 14 right
+arrow 137 24 right
+
+prop horn_big 90 19
+prop ribcage 163 24
+prop horn_big_l 233 24
+
+way 227 24
+
+[fast]
+# Timings found by `tune` for 240 ticks a second.
+jump 15
+auto on 0.1 5.0
+right
+wait 8
+auto on 4.9 7.4
+auto on 3.0 5.5
+jump 4
+auto on 0.0 5.3
+auto on 6.8 9.8
+auto on 0.0 17.6
+jump 13
+until x>=96.6
+auto on 6.4 7.0
+jump 31
+auto off
+wait 23
+wait 27
+auto on 4.3 9.5
+auto on 5.2 0.9
+wait 14
+until x>=115.2 floor
+kick on
+jump 60
+until stuck
+auto on 3.5 9.2
+jump 5
+auto on 5.7 3.1
+kick off
+jump 26
+auto on 9.7 7.1
+wait 1
+kick on
+auto on 11.4 6.3
+jump 15
+wait 4
+jump 2
+auto on 8.3 10.6
+wait 15
+kick off
+wait 4
+until x>=127.2
+auto on 0.4 16.2

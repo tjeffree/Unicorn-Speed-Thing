@@ -1,0 +1,82 @@
+name Page Skip
+biome tangle
+tags blink lanes ceiling-kick
+size 206 23
+spawn 5 17
+goal 196 17
+
+# Two floors, one above the other. Walls force a swap; sparkles recharge the blink.
+rock 0 17 206 6
+wood 20 12 168 1
+
+rock 36 13 2 4
+rock 66 4 2 8
+rock 96 13 2 4
+rock 126 4 2 8
+rock 156 13 2 4
+
+sparkle 44 10.5
+sparkle 74 15.5
+sparkle 104 10.5
+sparkle 134 15.5
+sparkle 164 10.5
+
+# Early swaps dodge these.
+bramble 46 12 2
+bramble 80 17 2
+bramble 112 12 2
+bramble 140 17 2
+bramble 174 12 2
+
+# Launch spots.
+wood 8 13 4 1
+boost 8 14 4 3
+wood 52 8 5 2
+boost 52 10 5 2
+wood 85 13 5 2
+boost 85 15 5 2
+wood 115 8 5 2
+boost 115 10 5 2
+wood 145 13 5 2
+boost 145 15 5 2
+
+hint 15 17 Jump, then jump again in the air\nto blink through the floor above
+hint 57 12 Hold down and jump\nto blink through the floor below
+arrow 32 17 up
+arrow 200 17 left
+
+prop doorway 31 17
+prop doorway 61 12
+prop doorway 91 17
+prop doorway 121 12
+prop doorway 151 17
+prop knot 184 17
+
+way 31 12 blinkup
+way 61 17 blinkdown
+way 91 12 blinkup
+way 121 17 blinkdown
+way 151 12 blinkup
+way 196 17
+
+[fast]
+right
+auto on
+until x>=6.8 floor
+ceiling
+until x>=26 floor
+jumpblink
+until x>=58 floor
+blinkdown
+until x>=84 floor
+ceiling
+until x>=87 floor
+jumpblink
+until x>=114 floor
+ceiling
+until x>=118 floor
+blinkdown
+until x>=144 floor
+ceiling
+until x>=147.5 floor
+jumpblink

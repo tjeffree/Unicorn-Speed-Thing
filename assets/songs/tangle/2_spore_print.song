@@ -1,0 +1,39 @@
+# Something large is asleep in here, and it is best to go round on tiptoe.
+name Spore Print
+bpm 108
+key B minor
+swing 0.14
+space 3 0.34 1.9
+lead reed kalimba guitar whistle
+chords piano strings organ
+runner kalimba guitar marimba
+bass upright round
+run 0 . . 2 . 3 . .
+run 0 . 1 . 2 . . 3
+run 0 2 . 3 . 2 . 1
+quick 0 . 2 . . 3 . . 2 . 4 . . 3 . .
+strum ..x...x.
+strum x....x..
+strum .x....xo
+walk 1 1 . . . 5 . . .
+walk 2 1 . . 1 5 . . .
+walk 2 1 . 3 . 5 . 3 .
+walk 3 1 . 3 5 . 6 5 .
+walk 3 1 . 8 7 5 . 3 .
+drums 1 r:----x-------x---
+drums 1 z:o---x---o---x-o-
+drums 2 K:x---------x----- r:----x-------x--- z:o-oox-o-o-oox-o-
+drums 2 K:x-----x--------- q:----x-------x--- b:------x-------xo
+drums 3 k:x-----x---x----- s:----x-------x-o- h:x-oox-oox-oox-oo
+drums 3 k:x-------x-x----- r:----x--x----x--- h:o-x-o-x-o-x-o-x- b:---x------x---x-
+fill r:--------x--x--xx
+fill M:--------x---x--- m:----------x---x-
+part A
+chords 1 1 6 7 1 1 6 5
+tune 1 - . 3 - . 5 - | 4 - 3 - 1 - - - | 3 - . 6 - . 8 - | 7 - 6 - 4 - - - | 1 - . 3 - . 5 - | 8 - 7 - 5 - - - | 6 - . 5 - . 3 - | 2 - - - - - . .
+part B
+chords 4 1 7 3 4 1 6 7
+tune 6 - 8 - 6 - 4 - | 5 - - - 3 - - - | 4 - 7 - 4 - 2 - | 3 - - - 5 - - - | 6 - 8 - 11 - 10 - | 8 - - - 5 - - - | 8 - 6 - 3 - 6 - | 7 - - - 9 - - -
+part C
+chords 6 6 3 3 7 7 1 1
+tune 10 - - - 8 - - - | 6 - - - - - . . | 7 - - - 5 - - - | 3 - - - - - . . | 9 - - - 7 - - - | 4 - - - - - . . | 5 - - - - - - - | - - - - . . . .

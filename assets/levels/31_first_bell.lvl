@@ -1,0 +1,90 @@
+name First Bell
+biome hushbell
+tags bell launch gap
+size 146 26
+spawn 5 16
+goal 137 13
+
+# Ring the bell and the bridge is there. Every bridge here crosses a hollow with steps back out on
+# the near side, so being late costs a few seconds and nothing else.
+rock 0 16 22 10
+wood 17 13 2 1
+bell 19 13
+wood 20 13 1 1
+boost 17 14 2 2
+boost 20 14 1 2
+chime 22 16 10
+rock 22 17 2 9
+rock 24 18 2 8
+rock 26 19 6 7
+
+# Again, a little longer.
+rock 32 16 20 10
+wood 47 13 2 1
+bell 49 13
+wood 50 13 1 1
+boost 47 14 2 2
+boost 50 14 1 2
+chime 52 16 11
+rock 52 17 2 9
+rock 54 18 2 8
+rock 56 19 7 7
+
+# One ring is long enough for both of these, for anyone who does not dawdle.
+rock 63 16 20 10
+bell 81 13
+chime 83 16 6
+rock 83 17 2 9
+rock 85 18 2 8
+rock 87 19 2 7
+rock 89 16 4 10
+bell 90 13
+chime 93 16 6
+rock 93 17 2 9
+rock 95 18 2 8
+rock 97 19 2 7
+
+# Up to the first roof of the town.
+rock 99 16 14 10
+wood 108 13 2 1
+bell 110 13
+boost 108 14 2 2
+chime 114 15 5
+chime 120 14 5
+rock 113 17 2 9
+rock 115 18 2 8
+rock 117 19 9 7
+rock 126 13 20 13
+
+hint 13 16 Ring the bell\nand the bridge wakes up
+arrow 40 16 right
+arrow 130 13 right
+
+prop bell_frame 72 16
+prop lantern 36 16
+prop snowman 67 16
+prop lamp_post 103 16
+prop chimney 142 13
+
+way 19 16 ring
+way 34 16
+way 49 16 ring
+way 65 16
+way 81 16 ring
+way 90 16 ring
+way 101 16
+way 110 16 ring
+way 137 13
+
+[fast]
+# Timings found by `tune`.
+right
+auto on
+until x>=15.6 floor
+ceiling
+until x>=46.9 floor
+ceiling
+until x>=80.2 floor
+jump 14
+until x>=108.7 floor
+jump 8

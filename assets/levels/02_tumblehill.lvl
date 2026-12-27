@@ -1,0 +1,183 @@
+name Tumblehill
+biome pinelight
+tags run jump slope ceiling-kick
+size 192 26
+spawn 5 18
+goal 181 20
+
+# Starting post: turn round, stab it and launch.
+wood 3 13 1 5
+
+rock 0 18 14 8
+down26 14 18 3
+rock 20 21 6 5
+up26 26 21 5
+rock 36 16 6 10
+down45 42 16 5
+rock 47 21 7 5
+up45 54 21 5
+rock 59 16 6 10
+down26 65 16 4
+rock 73 20 6 6
+up26 79 20 6
+rock 91 14 10 12
+down26 101 14 7
+rock 115 21 6 5
+up26 121 21 4
+rock 129 17 6 9
+down45 135 17 3
+rock 138 20 5 6
+up26 143 20 5
+rock 153 15 8 11
+down26 161 15 5
+rock 171 20 21 6
+
+# Rock ledges over the hilltops to launch from. The first is easy; the later ones are lower, which
+# is harder to hit but adds speed each time. Boulders in the valleys punish autopilot.
+rock 37 11 4 2
+boost 37 13 4 3
+rock 60 12 4 2
+boost 60 14 4 2
+rock 94 10 5 2
+boost 94 12 5 2
+rock 130 13 4 2
+boost 130 15 4 2
+rock 155 11 4 2
+boost 155 13 4 2
+rock 77 19 1 1
+rock 118 20 1 1
+rock 139 19 1 1
+rock 176 19 1 1
+
+hint 9 18 Hills keep your speed.\nLet them roll
+hint 36 16 This ledge is low enough to launch from
+arrow 174 20 right
+
+prop pine_c 98 14
+prop split_boulder 186 20
+
+way 181 20
+
+[fast]
+# Timings found by `tune` for 240 ticks a second.
+jump 1
+left
+wait 11
+jump 57
+wallkick right
+jump 25
+auto on 3.2 8.4
+right
+auto on 3.3 4.0
+auto on 3.8 6.6
+wait 4
+wait 1
+until x>=35.3 floor
+kick on
+auto on 0.0 7.4
+jump 31
+auto on 0.6 7.4
+auto on 3.1 5.8
+jump 29
+wait 1
+until stuck
+kick off
+jump 2
+auto on 0.0 10.0
+jump off
+wait 1
+jump 11
+until x>=46 floor
+jump 12
+until x>=57.2 floor
+jump 4
+kick on
+auto on 4.0 10.9
+jump 1
+auto on 1.2 3.1
+jump 7
+wait 9
+jump 1
+jump 1
+jump 65
+until stuck
+auto on 4.7 6.6
+jump 26
+jump 14
+auto on 8.7 6.8
+auto on 2.4 9.2
+kick off
+jump off
+wait 1
+jump 1
+jump 21
+auto on 3.5 10.7
+auto on 0.0 16.4
+wait 21
+auto on 11.3 14.0
+until x>=95.0 floor
+kick on
+jump 58
+auto on 2.6 6.9
+until stuck
+jump 56
+kick off
+jump off
+auto on 4.8 7.1
+wait 1
+jump 7
+auto on 0.3 5.2
+auto on 16.1 6.0
+jump 63
+kick on
+jump 21
+jump 29
+jump 23
+wait 1
+jump 14
+wait 3
+wait 9
+kick off
+until x>=133.3 floor
+wait 20
+auto on 3.6 13.8
+jump 75
+jump 24
+wait 21
+until stuck
+auto on 3.6 18.3
+kick off
+jump 24
+wait 14
+wait 80
+auto on 5.0 7.3
+jump 1
+wait 15
+wait 6
+jump 28
+jump 22
+jump 22
+wait 1
+auto on 8.5 7.3
+auto on 4.4 1.2
+jump 49
+auto on 1.1 9.6
+auto on 8.7 6.0
+auto on 5.6 11.7
+wait 15
+wait 1
+wait 6
+kick off
+kick on
+jump 62
+kick off
+auto on 2.9 8.1
+auto on 2.6 6.0
+auto on 9.0 9.3
+jump 26
+auto on 5.0 4.6
+auto on 0.4 11.1
+auto on 4.2 4.1
+jump 7
+auto on 2.2 4.9
+kick off

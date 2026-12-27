@@ -1,0 +1,371 @@
+{
+  "sequence": [
+    {
+      "level_path": "res://scenes/Levels/B1_Pinelight/L02_Tumblehill.tscn",
+      "vignette_id": "intro_1",
+      "notes": "Shown after level 01, before level 02."
+    },
+    {
+      "level_path": "res://scenes/Levels/B2_WhistlingDunes/L07_Tailwind.tscn",
+      "vignette_id": "after_1_momentum",
+      "notes": "Opens biome 2, before level 07."
+    },
+    {
+      "level_path": "res://scenes/Levels/B3_TheAdmiringDeep/L13_SoftLanding.tscn",
+      "vignette_id": "after_2_the_cave_watches",
+      "notes": "Opens biome 3, before level 13."
+    },
+    {
+      "level_path": "res://scenes/Levels/B4_Tangleglow/L19_PageSkip.tscn",
+      "vignette_id": "after_3_blink_ethic",
+      "notes": "Opens biome 4, before level 19."
+    },
+    {
+      "level_path": "res://scenes/Levels/B5_Dawnspire/L25_LooseFooting.tscn",
+      "vignette_id": "after_4_vertical_dominion",
+      "notes": "Opens biome 5, before level 25."
+    }
+  ],
+  "nodes": {
+    "intro_1": {
+      "title": "A choice of gifts",
+      "body_bbcode": "[center][color=#ffffff]The tunnel opens into a pocket of glowing crystal.[/color]\n[color=#cfcfe6]Your horn tingles with possibility.[/color]\n\n[color=#a8a8c8]On a sunlit stone: a vial of stardust and a polished iron band.\nOne celebrates lightness.\nThe other celebrates strength.[/color][/center]",
+      "choices": [
+        {
+          "id": "stardust_draft",
+          "label": "Drink the Stardust Draft (blink stronger, lose wall stick)",
+          "after_bbcode": "[center][color=#8fc7ff]You laugh as the world feels wonderfully close and far at the same time.[/color][/center]",
+          "effects": [
+            {
+              "type": "set_ability",
+              "ability": "WallStick",
+              "enabled": false,
+              "id": "story:intro_1:stardust_draft:disable_wallstick"
+            },
+            {
+              "type": "stat_mul",
+              "stat": "BlinkCooldown",
+              "mul": 0.6,
+              "id": "story:stardust:blink_cd"
+            },
+            {
+              "type": "stat_add",
+              "stat": "BlinkMaxUpDistance",
+              "add": 120.0,
+              "id": "story:stardust:blink_up"
+            },
+            {
+              "type": "stat_add",
+              "stat": "BlinkHorizontalOffset",
+              "add": 10.0,
+              "id": "story:stardust:blink_horiz"
+            }
+          ]
+        },
+        {
+          "id": "iron_oath",
+          "label": "Wear the Iron Band (kick/run stronger, lose blink)",
+          "after_bbcode": "[center][color=#ffd38f]You feel grounded, steady, and wonderfully unstoppable.[/color][/center]",
+          "effects": [
+            {
+              "type": "set_ability",
+              "ability": "Blink",
+              "enabled": false,
+              "id": "story:intro_1:iron_oath:disable_blink"
+            },
+            {
+              "type": "stat_mul",
+              "stat": "KickMinSpeed",
+              "mul": 1.25,
+              "id": "story:iron:kick"
+            },
+            {
+              "type": "stat_add",
+              "stat": "MaxRunSpeed",
+              "add": 60.0,
+              "id": "story:iron:speed"
+            }
+          ]
+        }
+      ]
+    },
+    "after_1_momentum": {
+      "title": "The breeze joins your run",
+      "body_bbcode": "[center][color=#ffffff]The passage widens into a flowing corridor.[/color]\n[color=#cfcfe6]A friendly wind rushes past, eager to play along.[/color]\n\n[color=#a8a8c8]You can race with it…\nor move at your own careful rhythm.[/color][/center]",
+      "choices": [
+        {
+          "id": "let_it_carry",
+          "label": "Race with the wind (faster, slipperier)",
+          "after_bbcode": "[center][color=#8fc7ff]You bound forward like a comet skipping across the sky.[/color][/center]",
+          "effects": [
+            {
+              "type": "stat_mul",
+              "stat": "MaxRunSpeed",
+              "mul": 1.25,
+              "id": "story:after_1_momentum:let_it_carry:max_run_speed"
+            },
+            {
+              "type": "stat_mul",
+              "stat": "RunAccel",
+              "mul": 1.15,
+              "id": "story:after_1_momentum:let_it_carry:run_accel"
+            },
+            {
+              "type": "stat_mul",
+              "stat": "RunFriction",
+              "mul": 0.75,
+              "id": "story:after_1_momentum:let_it_carry:run_friction"
+            },
+            {
+              "type": "stat_mul",
+              "stat": "JumpCutMultiplier",
+              "mul": 0.9,
+              "id": "story:after_1_momentum:let_it_carry:jump_cut"
+            }
+          ]
+        },
+        {
+          "id": "hold_the_line",
+          "label": "Keep your rhythm (more control, steadier landings)",
+          "after_bbcode": "[center][color=#ffd38f]Each step lands exactly where you want it.[/color][/center]",
+          "effects": [
+            {
+              "type": "stat_mul",
+              "stat": "MaxRunSpeed",
+              "mul": 0.95,
+              "id": "story:after_1_momentum:hold_the_line:max_run_speed"
+            },
+            {
+              "type": "stat_mul",
+              "stat": "RunFriction",
+              "mul": 1.25,
+              "id": "story:after_1_momentum:hold_the_line:run_friction"
+            },
+            {
+              "type": "stat_add",
+              "stat": "CoyoteTime",
+              "add": 0.05,
+              "id": "story:after_1_momentum:hold_the_line:coyote_time"
+            },
+            {
+              "type": "stat_add",
+              "stat": "JumpBufferTime",
+              "add": 0.05,
+              "id": "story:after_1_momentum:hold_the_line:jump_buffer"
+            }
+          ]
+        }
+      ]
+    },
+    "after_2_the_cave_watches": {
+      "title": "The cave admires you",
+      "body_bbcode": "[center][color=#ffffff]You feel the space around you paying attention.[/color]\n[color=#cfcfe6]Not judging — admiring.[/color]\n\n[color=#a8a8c8]You can slow down and enjoy being seen…\nor dash ahead with playful confidence.[/color][/center]",
+      "choices": [
+        {
+          "id": "meet_its_gaze",
+          "label": "Enjoy the moment (more forgiveness, slower flow)",
+          "after_bbcode": "[center][color=#8fc7ff]The world feels patient and kind.[/color][/center]",
+          "effects": [
+            {
+              "type": "stat_add",
+              "stat": "CoyoteTime",
+              "add": 0.06,
+              "id": "story:after_2_the_cave_watches:meet_its_gaze:coyote_time"
+            },
+            {
+              "type": "stat_add",
+              "stat": "JumpBufferTime",
+              "add": 0.06,
+              "id": "story:after_2_the_cave_watches:meet_its_gaze:jump_buffer"
+            },
+            {
+              "type": "stat_mul",
+              "stat": "Gravity",
+              "mul": 0.95,
+              "id": "story:after_2_the_cave_watches:meet_its_gaze:gravity"
+            },
+            {
+              "type": "stat_mul",
+              "stat": "MaxRunSpeed",
+              "mul": 0.95,
+              "id": "story:after_2_the_cave_watches:meet_its_gaze:max_run_speed"
+            }
+          ]
+        },
+        {
+          "id": "deny_it",
+          "label": "Dash ahead boldly (faster, harsher timing)",
+          "after_bbcode": "[center][color=#ffd38f]You grin and show the cave what you can do.[/color][/center]",
+          "effects": [
+            {
+              "type": "stat_mul",
+              "stat": "MaxRunSpeed",
+              "mul": 1.1,
+              "id": "story:after_2_the_cave_watches:deny_it:max_run_speed"
+            },
+            {
+              "type": "stat_mul",
+              "stat": "RunAccel",
+              "mul": 1.1,
+              "id": "story:after_2_the_cave_watches:deny_it:run_accel"
+            },
+            {
+              "type": "stat_add",
+              "stat": "CoyoteTime",
+              "add": -0.04,
+              "id": "story:after_2_the_cave_watches:deny_it:coyote_time"
+            },
+            {
+              "type": "stat_add",
+              "stat": "JumpBufferTime",
+              "add": -0.04,
+              "id": "story:after_2_the_cave_watches:deny_it:jump_buffer"
+            }
+          ]
+        }
+      ]
+    },
+    "after_3_blink_ethic": {
+      "title": "A lesson in magic",
+      "body_bbcode": "[center][color=#ffffff]Your horn sparkles with playful energy.[/color]\n[color=#cfcfe6]Blinking feels like skipping pages in a book you love.[/color]\n\n[color=#a8a8c8]Do you use it freely for fun…\nor save it for when it truly shines?[/color][/center]",
+      "choices": [
+        {
+          "id": "burn_it_bright",
+          "label": "Use magic playfully (more blinks, shorter reach)",
+          "after_bbcode": "[center][color=#8fc7ff]You blink about like a star in fast-forward.[/color][/center]",
+          "effects": [
+            {
+              "type": "set_ability",
+              "ability": "Blink",
+              "enabled": true,
+              "id": "story:after_3_blink_ethic:burn_it_bright:enable_blink"
+            },
+            {
+              "type": "stat_mul",
+              "stat": "BlinkCooldown",
+              "mul": 0.7,
+              "id": "story:after_3_blink_ethic:burn_it_bright:blink_cd"
+            },
+            {
+              "type": "stat_add",
+              "stat": "BlinkMaxUpDistance",
+              "add": -40.0,
+              "id": "story:after_3_blink_ethic:burn_it_bright:blink_up"
+            },
+            {
+              "type": "stat_add",
+              "stat": "BlinkHorizontalOffset",
+              "add": 8.0,
+              "id": "story:after_3_blink_ethic:burn_it_bright:blink_horiz"
+            }
+          ]
+        },
+        {
+          "id": "hold_it_sacred",
+          "label": "Use magic thoughtfully (fewer blinks, longer reach)",
+          "after_bbcode": "[center][color=#ffd38f]You let the sparkle build before you release it.[/color][/center]",
+          "effects": [
+            {
+              "type": "set_ability",
+              "ability": "Blink",
+              "enabled": true,
+              "id": "story:after_3_blink_ethic:hold_it_sacred:enable_blink"
+            },
+            {
+              "type": "stat_mul",
+              "stat": "BlinkCooldown",
+              "mul": 1.15,
+              "id": "story:after_3_blink_ethic:hold_it_sacred:blink_cd"
+            },
+            {
+              "type": "stat_add",
+              "stat": "BlinkMaxUpDistance",
+              "add": 80.0,
+              "id": "story:after_3_blink_ethic:hold_it_sacred:blink_up"
+            },
+            {
+              "type": "stat_add",
+              "stat": "BlinkMaxDownDistance",
+              "add": 60.0,
+              "id": "story:after_3_blink_ethic:hold_it_sacred:blink_down"
+            },
+            {
+              "type": "stat_add",
+              "stat": "BlinkHorizontalOffset",
+              "add": 2.0,
+              "id": "story:after_3_blink_ethic:hold_it_sacred:blink_horiz"
+            }
+          ]
+        }
+      ]
+    },
+    "after_4_vertical_dominion": {
+      "title": "Discovering the sky",
+      "body_bbcode": "[center][color=#ffffff]The ceiling above glows softly like morning clouds.[/color]\n[color=#cfcfe6]Up doesn’t feel far away anymore.[/color]\n\n[color=#a8a8c8]You can learn to live in the air…\nor keep your joy racing along the ground.[/color][/center]",
+      "choices": [
+        {
+          "id": "claim_the_ceiling",
+          "label": "Dance in the air (stronger kicks, heavier ground feel)",
+          "after_bbcode": "[center][color=#8fc7ff]You discover that up is just another direction to play in.[/color][/center]",
+          "effects": [
+            {
+              "type": "set_ability",
+              "ability": "CeilingStick",
+              "enabled": true,
+              "id": "story:after_4_vertical_dominion:claim_the_ceiling:enable_ceilingstick"
+            },
+            {
+              "type": "stat_mul",
+              "stat": "KickMinSpeed",
+              "mul": 1.15,
+              "id": "story:after_4_vertical_dominion:claim_the_ceiling:kick_min_speed"
+            },
+            {
+              "type": "stat_mul",
+              "stat": "RunFriction",
+              "mul": 1.15,
+              "id": "story:after_4_vertical_dominion:claim_the_ceiling:run_friction"
+            },
+            {
+              "type": "stat_mul",
+              "stat": "MaxRunSpeed",
+              "mul": 0.97,
+              "id": "story:after_4_vertical_dominion:claim_the_ceiling:max_run_speed"
+            }
+          ]
+        },
+        {
+          "id": "reject_the_heights",
+          "label": "Race along the ground (no ceiling stick, faster ground sprint)",
+          "after_bbcode": "[center][color=#ffd38f]You run like a rainbow drawn across the earth.[/color][/center]",
+          "effects": [
+            {
+              "type": "set_ability",
+              "ability": "CeilingStick",
+              "enabled": false,
+              "id": "story:after_4_vertical_dominion:reject_the_heights:disable_ceilingstick"
+            },
+            {
+              "type": "stat_mul",
+              "stat": "MaxRunSpeed",
+              "mul": 1.12,
+              "id": "story:after_4_vertical_dominion:reject_the_heights:max_run_speed"
+            },
+            {
+              "type": "stat_mul",
+              "stat": "RunAccel",
+              "mul": 1.15,
+              "id": "story:after_4_vertical_dominion:reject_the_heights:run_accel"
+            },
+            {
+              "type": "stat_mul",
+              "stat": "RunFriction",
+              "mul": 1.05,
+              "id": "story:after_4_vertical_dominion:reject_the_heights:run_friction"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

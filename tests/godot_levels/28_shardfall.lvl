@@ -1,0 +1,84 @@
+name Shardfall
+biome dawnspire
+tags hazard shard spikes gap ceiling-kick
+size 218 26
+spawn 5 18
+goal 207 18
+
+# A cracked gallery. Shards drop on anyone who dawdles; spikes and gaps wait for anyone who doesn't look.
+rock 14 4 190 4
+wood 0 18 26 5
+wood 29 18 22 5
+wood 54 18 22 5
+wood 79 18 24 5
+wood 106 18 22 5
+wood 131 18 22 5
+wood 156 18 22 5
+wood 181 18 37 5
+
+shard 21 8 5
+shard 46 8 5
+shard 64 8 5
+shard 73 8 5
+shard 89 8 5
+shard 99 8 5
+shard 116 8 5
+shard 125 8 5
+shard 141 8 5
+shard 150 8 5
+shard 166 8 5
+shard 175 8 5
+shard 192 8 5
+
+bramble 43 18 2
+bramble 68 18 2
+bramble 94 18 2
+bramble 120 18 2
+rock 146 17 1 1
+bramble 170 18 2
+rock 196 17 1 1
+
+# Launch spots, just after each gap.
+wood 7 14 4 1
+boost 7 15 4 3
+wood 31 14 4 2
+boost 31 16 4 2
+wood 56 14 4 2
+boost 56 16 4 2
+wood 81 14 4 2
+boost 81 16 4 2
+wood 108 14 4 2
+boost 108 16 4 2
+wood 133 14 4 2
+boost 133 16 4 2
+wood 158 14 4 2
+boost 158 16 4 2
+
+hint 13 18 Shaking means falling.\nKeep running!
+arrow 24 18 right
+arrow 200 18 right
+
+prop column_broken 48 18
+prop column 101 18
+prop banner 150 18
+prop sun_disc 213 18
+
+way 207 18
+
+[fast]
+right
+auto on
+until x>=5.8 floor
+ceiling
+until x>=30 floor
+ceiling
+until x>=55 floor
+ceiling
+until x>=80 floor
+ceiling
+until x>=107 floor
+ceiling
+until x>=132 floor
+ceiling
+until x>=157 floor
+ceiling

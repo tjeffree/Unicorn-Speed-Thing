@@ -1,0 +1,69 @@
+name Shy Anemones
+biome deep
+tags hazard cycle spring gap ceiling-kick
+size 200 28
+spawn 5 20
+goal 189 20
+
+# Anemones open and close to a steady beat. Hop them, or time a flat-out run through.
+rock 0 0 200 4
+rock 0 20 38 8
+anemone 16 20 2 0
+anemone 24 20 2 40
+rock 42 20 29 8
+anemone 56 20 2 80
+rock 74 19 26 9
+spring 94 19 10
+rock 100 14 14 14
+down45 114 14 5
+rock 119 19 22 9
+anemone 107 14 2 60
+rock 145 20 55 8
+anemone 166 20 2 100
+anemone 176 20 2 130
+
+# Launch spots, always a clear run after each.
+rock 29 16 5 1
+boost 29 17 5 3
+rock 46 16 5 2
+boost 46 18 5 2
+rock 78 15 5 2
+boost 78 17 5 2
+rock 122 15 5 2
+boost 122 17 5 2
+rock 153 16 5 2
+boost 153 18 5 2
+spring 154 20 2.3
+
+hint 9 20 They open and close to a beat.\nHop over if you're not sure
+arrow 35 20 right
+arrow 182 20 right
+
+eye 64 10 1.2
+eye 108 8 1.1
+eye 168 11 1.3
+prop coral_c 196 20
+
+way 189 20
+
+[fast]
+right
+until x>=14.4
+jump 24
+auto on
+until x>=27.8 floor
+ceiling
+until x>=45 floor
+ceiling
+until x>=77 floor
+ceiling
+until x>=121 floor
+ceiling
+until x>=151.5
+kick on
+until stuck
+kick off
+wait 1
+kick on
+wait 1
+kick off

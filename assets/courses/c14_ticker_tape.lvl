@@ -1,0 +1,108 @@
+# A skyscraper with no stairs. Bursting a sheet brings blink back, and a blink goes down through the floor: burst,
+# blink, burst, blink, all the way to the street. The sheets hang so that one launch carries from each to the next.
+# Twice the way leads out of a window and on to a cushion, which turns the fall into speed; and the storeys get wider
+# as it gets faster, so that the beat stays the same. At the bottom, the parade.
+# The slow way to turn round is off the padding at the end of a storey. The quick way is to stab the ceiling.
+name Ticker Tape
+biome bigtop
+tags paper blink rubber
+size 230 174
+spawn 93 12
+goal 221 168
+
+rock 0 0 230 174
+
+# The top: nine storeys, and the roof.
+rubber 83 14 1 43
+rubber 122 14 1 43
+cut 84 0 38 12
+wood 91 7 1 5
+paper 100 9 1 3
+cut 84 14 38 3
+paper 108 14 1 3
+cut 84 19 38 3
+paper 112 19 1 3
+cut 84 24 38 3
+paper 107 24 1 3
+cut 84 29 38 3
+paper 103 29 1 3
+cut 84 34 38 3
+paper 99 34 1 3
+cut 84 39 38 3
+paper 94 39 1 3
+cut 84 44 38 3
+paper 98 44 1 3
+cut 84 49 38 3
+paper 106 49 1 3
+
+# Out of the window on to the cushion, and in again at a gold one.
+cut 84 54 56 3
+paper 122 54 1 3
+cut 125 57 15 5
+cut 68 59 72 3
+up45 133 62 7 rubber 2
+paper 123 59 1 3 1487
+
+# The middle: eight storeys, half as fast again.
+rubber 67 64 1 38
+rubber 138 64 1 38
+cut 68 64 70 3
+paper 114 64 1 3
+cut 68 69 70 3
+paper 108 69 1 3
+cut 68 74 70 3
+paper 102 74 1 3
+cut 68 79 70 3
+paper 90 79 1 3
+cut 68 84 70 3
+paper 96 84 1 3
+cut 68 89 70 3
+paper 102 89 1 3
+cut 68 94 70 3
+paper 114 94 1 3
+
+# Out again, and further down.
+cut 68 99 102 3
+paper 138 99 1 3
+cut 141 102 29 10
+cut 54 104 116 8
+up45 159 112 11 rubber 2
+paper 140 104 1 8 1487
+
+# The bottom: ten storeys, as fast as it goes.
+rubber 53 114 1 48
+rubber 170 114 1 48
+cut 54 114 116 3
+paper 125 114 1 3
+cut 54 119 116 3
+paper 116 119 1 3
+cut 54 124 116 3
+paper 107 124 1 3
+cut 54 129 116 3
+paper 89 129 1 3
+cut 54 134 116 3
+paper 103 134 1 3
+cut 54 139 116 3
+paper 112 139 1 3
+cut 54 144 116 3
+paper 121 144 1 3
+cut 54 149 116 3
+paper 138 149 1 3
+cut 54 154 116 3
+paper 152 154 1 3
+cut 54 159 121 3
+paper 170 159 1 3
+
+# The parade.
+cut 174 126 55 42
+paper 186 161 1 7
+paper 192 161 1 7
+paper 198 161 1 7
+paper 204 161 1 7
+paper 210 161 1 7
+paper 216 161 1 7
+
+hint 95 12 There are no stairs. Burst the paper,\nthen hold down and press {jump}:\nyou blink through the floor
+
+[fast]
+tape kB8BAB-AFx2gCAGgEoYB4AUO4Ahe4AUI4AgP4AUB4AgEoBdHgAgBgBK5AcAFCsAIAsAFEcAINsAFEcAIDMAFAcAIAYAXR6AIAaASlwHgBQjgCF_gBZEDgAhGwAUIwAhCwAUIwAgywAUZwAg6wAUIwAgvwAUBwAgBgBdIoAgBoBKbAeAFFuAIHOAFCOAIaOAFrAOACHLABQnACGfABSXACAnABQjACCXABQHACFzABQHACAGAF0egCAGgEsMB4AUG4Ag04AUw4AgB4AUI4Ah74AUI4Ag14AU

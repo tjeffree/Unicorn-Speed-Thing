@@ -1,0 +1,112 @@
+name Lighter than Air
+biome carnival
+tags balloons
+size 192 42
+spawn 6 16
+goal 22 30
+
+# Along the top of the street and back underneath it, on one launch. Hold the horn out and a balloon lifts you over a
+# low wall; stab it for a high one; put it away where something hangs over the way. Or leave that balloon so late that
+# your head is under the roof already, and it throws you faster.
+rock 0 16 160 6
+rock 0 22 8 20
+wood 8 21 152 1
+wood 4 11 1 5
+
+hint 9 16 Put the horn away,\nand a balloon lets you by
+
+# Hold.
+balloon 15 14.5 4
+rock 23 13 3 3
+
+# Stab for the high one.
+balloon 36 14.5 4  # Stab.
+rock 48 11 3 5
+
+# Neither. Or late.
+balloon 63.5 14.5 3  # Horn in; or late, under the roof.
+rock 64 0 8 12
+wood 64 12 8 1
+
+# A hole in the road.
+cut 78 16 17 3
+balloon 81.5 15.5 4
+
+# Hold, and then neither.
+balloon 100 14.5 4
+rock 108 13 3 3
+balloon 120.5 14.5 3  # Horn in; or late, under the roof.
+rock 121 0 8 12
+wood 121 12 8 1
+
+# Stab, and through the window.
+balloon 136 14.5 4  # Stab.
+rock 146 11 3 5
+rock 146 0 3 6
+
+# Up a step, under the last one, and off the end of the street.
+balloon 154 14.5 4
+rock 160 13 16 3
+balloon 166.5 11.5 3  # Horn in; or late, under the roof.
+rock 167 0 7 9
+wood 167 9 7 1
+
+# Turn round.
+rubber 188 0 1 32
+rock 189 0 3 42
+rock 146 32 46 10
+
+# An escalator up to the underside of the street.
+balloon 147 30 4
+balloon 144.5 28.5 4
+balloon 142 27 4
+
+# Under the street there is a balloon wherever you come down. Pop, catch, launch, and faster every time.
+balloon 134 24.5 3.5
+balloon 132 24.5 3.5
+balloon 130 24.5 3.5
+balloon 128 24.5 3.5
+balloon 126 24.5 3.5
+balloon 124 24.5 3.5
+balloon 122 24.5 3.5
+balloon 120 24.5 3.5
+balloon 118 24.5 3.5
+balloon 116 24.5 3.5
+balloon 114 24.5 3.5
+balloon 112 24.5 3.5
+balloon 110 24.5 3.5
+balloon 108 24.5 3.5
+balloon 106 24.5 3.5
+balloon 104 24.5 3.5
+balloon 102 24.5 3.5
+balloon 100 24.5 3.5
+balloon 98 24.5 3.5
+balloon 96 24.5 3.5
+balloon 94 24.5 3.5
+balloon 92 24.5 3.5
+balloon 90 24.5 3.5
+balloon 88 24.5 3.5
+balloon 86 24.5 3.5
+balloon 84 24.5 3.5
+balloon 82 24.5 3.5
+balloon 80 24.5 3.5
+balloon 78 24.5 3.5
+balloon 76 24.5 3.5
+balloon 74 24.5 3.5
+balloon 72 24.5 3.5
+balloon 70 24.5 3.5
+balloon 68 24.5 3.5
+balloon 66 24.5 3.5
+balloon 64 24.5 3.5
+balloon 62 24.5 3.5
+balloon 60 24.5 3.5
+balloon 58 24.5 3.5
+balloon 56 24.5 3.5
+balloon 54 24.5 3.5
+balloon 52 24.5 3.5
+balloon 50 24.5 3.5
+
+rock 8 30 36 12
+
+[fast]
+tape xxsBACeABQGAGhOgB5gBoAipAqASPCDnAqASHqAHmAOgCNsBoBIaoAWCAaAa3gKgBawBgAi9AYASzAKABxSACkOABxeACleABxiACkOABxyACkeABxiACkKABwmACleABw

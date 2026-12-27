@@ -1,0 +1,86 @@
+name Plummet
+biome dawnspire
+tags descent drop-kick wall-kick gap
+size 196 116
+spawn 5 8
+goal 184 104
+
+# Three shafts. The left half of each has no bottom.
+# Safe: ledges down to the floor on the right-hand side.
+# Fast: fall the whole way, catch the left wall level with the exit, and launch through it.
+rock 0 8 20 38
+rock 28 2 18 32
+wood 25 14 3 1
+wood 23 26 3 1
+
+rock 24 40 22 38
+rock 54 30 18 36
+wood 51 46 3 1
+wood 49 58 3 1
+
+rock 50 72 22 38
+rock 80 62 18 36
+wood 77 78 3 1
+wood 75 90 3 1
+
+rock 76 104 26 12
+wood 105 104 14 3
+wood 122 103 14 3
+crumble 138 103 3
+wood 143 104 14 3
+bramble 146 104 2
+wood 160 104 36 5
+rock 170 103 1 1
+
+hint 11 8 Ledges on the way down, if you want them
+hint 36 40 The higher the fall, the faster the launch.\nCatch the wall beside the exit!
+arrow 17 8 right
+arrow 42 40 right
+arrow 68 72 right
+arrow 96 104 right
+
+prop column 4 8
+prop column_broken 32 40
+prop banner 58 72
+prop sun_disc 191 104
+
+way 26 14
+way 23.6 26
+way 34 40
+way 52 46
+way 49.6 58
+way 60 72
+way 78 78
+way 75.6 90
+way 90 104
+way 184 104
+
+[fast]
+right
+until x>=22.5
+left
+until y>=33.5
+wallkick right
+until x>=33
+stop
+until floor slow
+right
+until x>=46.1
+left
+wait 17
+stop
+until y>=52
+restick left
+wallkick right
+until x>=59
+stop
+until floor slow
+right
+until x>=72.1
+left
+wait 17
+stop
+until y>=91
+restick left
+wallkick right
+auto on

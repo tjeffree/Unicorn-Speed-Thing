@@ -1,0 +1,23 @@
+# Built
+/target
+*.pdb
+
+# Made while working: recordings from the band tool, pictures from --shot, logs
+/*.wav
+/*.png
+/*.mp4
+*.log
+__pycache__/
+
+# Editors, assistants and operating systems
+.claude/
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Never secrets
+.env
+.env.*

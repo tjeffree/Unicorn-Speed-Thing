@@ -1,0 +1,91 @@
+name The Long Way Up
+biome dawnspire
+tags climb wall-kick chain spring hazard
+size 56 108
+spawn 23 94
+goal 23 12
+
+# Two spires. Safe: up the inside of the left one, spring by spring. From halfway, the ledges have
+# thorns on the near side, so steer all the way across.
+rock 0 0 4 108
+rock 4 94 26 14
+rock 18 12 12 77
+# 13 tiles reaches the next ledge, even with jump held, but not the one after.
+spring 14 94 13
+rock 19 93 1 1
+wood 4 86 7 1
+spring 5 86 13
+wood 11 78 5 1
+spring 14 78 13
+wood 4 70 7 1
+spring 5 70 13
+wood 11 62 5 1
+bramble 11 62 1
+spring 14 62 13
+wood 4 54 7 1
+bramble 9 54 2
+spring 5 54 13
+wood 11 46 5 1
+bramble 11 46 1
+spring 14 46 13
+wood 4 38 7 1
+bramble 9 38 2
+spring 5 38 13
+wood 11 30 5 1
+bramble 11 30 1
+spring 14 30 13
+wood 4 22 8 1
+spring 10 22 16
+
+# Fast: the gap between them. No floor, just two walls, and strips of crimson that force a change
+# of side. One slip and it is a very long way down.
+rock 35 16 21 80
+pool 29 68 1 9
+pool 35 50 1 9
+pool 29 32 1 9
+
+hint 20 94 Springs inside...
+hint 27 94 ...or straight up between the spires.\nCrimson won't hold you. Switch sides!
+arrow 17 94 left
+
+prop sun_disc 27 12
+
+way 15 94 spring
+way 5 86 spring
+way 14 78 spring
+way 5 70 spring
+way 14 62 spring
+way 5 54 spring
+way 14 46 spring
+way 5 38 spring
+way 14 30 spring
+way 10 22 spring
+way 23 12
+
+[fast]
+# Timings found by `tune` for 240 ticks a second.
+right
+until x>=30.3
+jump 19
+wallkick up
+rekick up
+rekick up
+rekick up
+rekick up
+rekick up
+rekick up
+switch
+rekick up
+rekick up
+rekick up
+rekick up
+switch
+rekick up
+rekick up
+rekick up
+rekick up
+rekick up
+switch
+rekick up
+rekick up
+rekick up

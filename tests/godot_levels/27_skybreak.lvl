@@ -1,0 +1,98 @@
+name Skybreak
+biome dawnspire
+tags gap crumble momentum ceiling-kick chain
+size 253 28
+spawn 5 17
+goal 242 17
+
+# A broken bridge across the sky. Short hops on the crumbling pieces, or beam to beam in one
+# unbroken run. Every beam adds speed, so every island and beam sits where a jump at that speed lands.
+wood 0 17 20 3
+wood 30 17 13 3
+wood 54 17 14 3
+wood 80 17 15 3
+wood 107 17 16 3
+wood 135 17 17 3
+wood 164 17 18 3
+wood 194 17 19 3
+wood 223 17 30 5
+crumble 23 17 4
+crumble 46 17 5
+crumble 71 17 3
+crumble 76 17 2
+crumble 98 17 3
+crumble 103 17 2
+crumble 126 17 3
+crumble 131 17 2
+crumble 155 17 3
+crumble 160 17 2
+crumble 185 17 3
+crumble 190 17 2
+crumble 216 17 4
+
+wood 8 13 4 1
+boost 8 14 4 3
+wood 32 13 5 2
+boost 32 15 5 2
+wood 57 13 5 2
+boost 57 15 5 2
+wood 83 13 5 2
+boost 83 15 5 2
+wood 111 13 5 2
+boost 111 15 5 2
+wood 140 13 5 2
+boost 140 15 5 2
+wood 170 13 5 2
+boost 170 15 5 2
+wood 200 13 5 2
+boost 200 15 5 2
+
+hint 14 17 Every beam you catch makes\nthe next jump longer
+arrow 18 17 right
+
+prop column 41 17
+prop column_broken 66 17
+prop banner 93 17
+prop column 121 17
+prop column_broken 150 17
+prop banner 180 17
+prop column 211 17
+prop sun_disc 248 17
+
+way 242 17
+
+[fast]
+right
+until x>=6.8 floor
+ceiling
+until x>=19 floor
+jump 24
+until x>=31 floor
+ceiling
+until x>=42 floor
+jump 24
+until x>=56 floor
+ceiling
+until x>=67 floor
+jump 24
+until x>=82 floor
+ceiling
+until x>=94 floor
+jump 24
+until x>=110 floor
+ceiling
+until x>=122 floor
+jump 24
+until x>=139 floor
+ceiling
+until x>=151 floor
+jump 24
+until x>=169 floor
+ceiling
+until x>=181 floor
+jump 24
+until x>=199 floor
+ceiling
+until x>=212 floor
+jump 24
+auto on

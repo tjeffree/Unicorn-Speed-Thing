@@ -1,0 +1,12 @@
+name Thick Skin
+biome deep
+size 22 9
+spawn 2 7
+
+rock 0 7 22 2
+bramble 9 7 2
+rock 12 4 10 5
+
+[fast]
+right
+wait 135

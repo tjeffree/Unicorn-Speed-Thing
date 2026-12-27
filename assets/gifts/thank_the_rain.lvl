@@ -1,0 +1,14 @@
+name Light as Rain
+biome rainbow
+size 20 8
+spawn 2 6
+
+# Just too far for an ordinary jump from where this one starts.
+rock 0 6 9 2
+rock 14 6 6 2
+
+[fast]
+right
+until x>=8.3
+jump 30
+wait 92

@@ -1,0 +1,134 @@
+name Toxic Footnotes
+biome tangle
+tags pool blink skim ceiling-kick
+size 206 24
+spawn 5 16
+goal 195 16
+
+# Toxic pools under broken floors. A quick touch is harmless; standing in it is not.
+rock 0 16 22 8
+pool 22 16 3 8
+rock 25 16 12 8
+pool 37 16 8 8
+wood 40 15 2 1
+rock 45 16 16 8
+pool 61 16 16 8
+wood 55 11 25 1
+rock 77 16 18 8
+pool 95 16 3 8
+rock 98 16 12 8
+pool 110 16 13 8
+wood 112 15 2 1
+wood 116 14 2 1
+wood 120 15 2 1
+rock 123 16 14 8
+pool 137 16 20 8
+wood 130 11 30 1
+rock 157 16 49 8
+pool 170 16 3 8
+
+sparkle 70 9.5
+sparkle 148 9.5
+
+# Launch spots before every wide pool: enough speed skims straight across.
+rock 9 12 4 1
+boost 9 13 4 3
+wood 27 12 4 2
+boost 27 14 4 2
+wood 47 12 4 2
+boost 47 14 4 2
+wood 81 12 4 2
+boost 81 14 4 2
+wood 100 12 4 2
+boost 100 14 4 2
+wood 124 12 4 2
+boost 124 14 4 2
+wood 160 12 4 2
+boost 160 14 4 2
+
+hint 16 16 Don't stand in it!
+hint 53 16 Blink up to the high road,\nor go fast enough not to care
+arrow 58 16 up
+
+prop vine_a 90 16
+prop knot 201 16
+
+way 58 11 blinkup
+way 90 16
+way 133 11 blinkup
+way 195 16
+
+[fast]
+# Timings found by `tune` for 240 ticks a second.
+right
+auto on 4.4
+until x>=6.1 floor
+kick on
+jump 57
+until stuck
+kick off
+jump off
+wait 1
+kick on
+wait 34
+kick off
+until x>=26.9 floor
+kick on
+jump 41
+until stuck
+kick off
+jump off
+wait 1
+kick on
+wait 51
+kick off
+until x>=36.6 floor
+kick on
+jump 100
+until stuck
+kick off
+jump off
+wait 1
+kick on
+wait 19
+kick off
+until x>=79.6 floor
+kick on
+jump 16
+until stuck
+kick off
+jump off
+wait 1
+kick on
+wait 23
+kick off
+until x>=99.4 floor
+kick on
+jump 32
+until stuck
+kick off
+jump off
+wait 1
+kick on
+wait 35
+kick off
+until x>=119.2 floor
+kick on
+jump 22
+until stuck
+kick off
+jump off
+wait 25
+kick on
+wait 17
+kick off
+until x>=154.9 floor
+kick on
+jump 52
+until stuck
+kick off
+jump off
+wait 57
+kick on
+wait 27
+kick off

@@ -1,0 +1,17 @@
+name Sky Dancer
+biome dawnspire
+size 48 10
+spawn 2 7
+
+# A jump at the speed of an ordinary launch falls just short of the other side.
+rock 0 7 19 3
+rock 7 3 5 2
+rock 32 7 16 3
+
+[fast]
+right
+until x>=6.6 floor
+ceiling
+until x>=18.4
+jump 30
+wait 65

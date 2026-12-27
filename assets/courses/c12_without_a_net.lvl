@@ -1,0 +1,47 @@
+# Up the king pole, weaving from lantern to lantern, right from one and left from the next. On the way up the
+# lanterns are the net: whoever falls is caught by the ones below. Then off the top. The fall is what it is all for: the
+# lanterns beyond turn it into the longest flight there is, with nothing underneath.
+name Without a Net
+biome bigtop
+tags swing
+size 206 84
+spawn 6 54
+goal 188 46
+
+rock 0 54 14 30
+rock 14 57 24 27
+# The roof of the tent.
+rock 0 0 206 2
+rock 78 2 128 3
+rock 104 5 102 3
+rock 130 8 76 3
+rock 156 11 50 4
+rock 196 15 10 31
+wood 4 49 1 5
+# Weave up.
+swing 19 48 6.5
+swing 26 44 6
+swing 19 40 5.5
+swing 26 36 5.5
+swing 19 32 5.5
+swing 26 28 5.5
+swing 19 24 5.5
+swing 26 20 5.5
+swing 33 16 5.5
+swing 26 12 5.5
+# Over the top of the pole.
+rock 38 14 4 70
+rubber 38 15 1 42
+rubber 41 15 1 69
+# The dive.
+swing 56 38 10
+swing 90 30 10
+swing 118 26 10
+swing 146 24 10
+rock 164 46 42 38
+
+hint 9 54 Up and up: let go to the right, then to the left.
+hint 39 14 Jump. A lantern will catch you.
+
+[fast]
+tape oCoEIIwCoAVgoAikAaAFDKAI-AKgBQygCPACoAUMoAjkAqAFDKAI4AKgBQygCNgCoAUMoAjkAqAFDKAIcaAFDKAI6AKgBQygCNwCoAUboAiYAaAFX6AI-wOgBQGgCIoCoAUBoAj2AaAFAaAI1AGgBQ

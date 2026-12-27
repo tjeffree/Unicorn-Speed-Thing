@@ -1,0 +1,68 @@
+name Bramble Bend
+biome pinelight
+tags run jump hazard wall-kick drop-kick
+size 72 31
+spawn 5 8
+goal 60 26
+
+# Three tiers joined by two bends. The cliffs at the bends are the wall-kick spots.
+rock 0 8 65 3
+rock 70 0 2 31
+rock 7 17 63 3
+rock 0 11 2 20
+rock 2 26 68 5
+
+# Launch spots: an easy one on the first tier, tight ones on the others.
+wood 11 4 6 1
+boost 11 5 6 3
+rock 28 11 5 4
+boost 28 15 5 2
+rock 36 20 5 4
+boost 36 24 5 2
+
+bramble 22 8 2
+bramble 36 8 2
+bramble 50 8 2
+# Spaced so one jump at drop-kick speed (about 17 tiles) clears the first two in each tier.
+bramble 51 17 2
+bramble 41 17 2
+bramble 23 17 2
+bramble 19 26 2
+bramble 29 26 2
+bramble 45 26 2
+
+hint 8 8 Thorns hurt. Hop over them
+hint 58 8 Hold {kick} against the cliff to stick,\nthen press away and {kick} to launch
+arrow 62 8 right
+arrow 9 17 left
+
+prop split_boulder 66 17
+prop split_boulder 5 26
+prop pine_b 28 8
+
+way 67 17
+way 4 26
+way 60 26
+
+[fast]
+# Timings found by `tune` for 240 ticks a second.
+right
+auto on
+until x>=10.2 floor
+ceiling
+until x>=58.7
+auto off
+until x>=68.4
+restick right
+wallkick left
+auto on
+until x<=33.7 floor
+ceiling
+until x<=9
+auto off
+until x<=2.8
+restick left
+wallkick right
+auto on
+until x>=35 floor
+ceiling

@@ -1,0 +1,95 @@
+# The goal is in the middle of the castle, and the guns fire you round it, closer every time: along the moat, up the
+# tower, over the battlements, down the well, and round again inside. In the towers a shot that falls short comes down
+# in a gun you have already fired. The long ones, along the moat and over the battlements, are gold. And here and there
+# hangs one with a short fuse, where a shot that hardly leaves the barrel is the quicker way.
+name Catherine Wheel
+biome carnival
+tags cannon rubber
+size 98 79
+spawn 8 71
+goal 44 42
+
+rock 0 0 98 79
+
+# The well, and the cushion at its foot.
+cut 5 3 6 43
+cut 2 46 9 10
+down45 2 48 8 rock 8
+down45 2 47 9 rubber 1
+
+# The keep.
+cut 19 24 5 12
+cut 16 35 38 7
+down45 16 37 5 rock 5
+down45 16 36 6 rubber 1
+
+# Along the moat, through three bulkheads.
+cut 3 62 89 9
+wood 6 66 1 5
+cannon 16 70 42 0.7
+rock 25 62 2 9
+rubber 25 62 1 9
+cut 25 64 2 4
+cannon 34 70 30 0.7 gold
+cannon 42 68 20 0 gold
+rock 46 62 2 9
+rubber 46 62 1 9
+cut 46 64 2 4
+cannon 60 70 21.5 0.7 gold
+rock 69 62 2 5
+rubber 69 62 1 5
+cannon 80 70 75.5 0.6 gold
+
+# Up the tower. The first gun is for whoever comes to it slowly.
+cut 78 3 14 68
+rubber 77 22 1 40
+rubber 92 3 1 68
+cannon 85 62 84 0.5
+cannon 88 55 121.5 0.5
+cannon 83 51 68 0 gold
+wood 89 56 3 1
+cannon 81 48 58.5 0.5
+wood 78 49 3 1
+cannon 88 41 121.5 0.5
+wood 89 42 3 1
+cannon 81 34 58.5 0.5
+wood 78 35 3 1
+cannon 88 27 121.5 0.5
+wood 89 28 3 1
+cannon 81 20 58.5 0.5
+cannon 86 16 153 0 gold
+wood 78 21 3 1
+cannon 88 13 135 0.5
+wood 89 14 3 1
+
+# Over the battlements.
+cut 5 3 87 11
+cut 73 14 5 5
+cut 50 14 18 5
+rubber 50 19 18 1
+cut 30 14 10 5
+rubber 30 19 10 1
+cannon 70 13 150 0.65 gold
+cannon 44 13 158.5 0.65 gold
+cannon 24 13 154 0.65
+
+# Round again, inside. Mind the step.
+cut 11 47 63 9
+rubber 40 47 1 9
+rock 41 47 1 9
+cut 40 50 2 5
+cannon 69 55 102 0.6 gold
+cut 64 24 10 32
+rubber 63 34 1 14
+rubber 74 24 1 32
+cannon 65 49 82 0.5
+cannon 66 44 64 0.5
+cannon 71 37 119 0.5
+cannon 67 33 152 0 gold
+cannon 65 30 155.5 0.5
+cut 19 24 46 9
+cannon 48 32 158.5 0.6 gold
+cannon 28 32 176 0.6
+
+[fast]
+tape 5CUBAC2AFw6gCAGgBR2gCCSgBRigCAXgBT-gGqUBoAUwoAiPAaAFKaAaGiDbAqASGSDtAaASMAA0oBIjIG-gEhggjgGgEgEgpgGgEhcggQGgEhogSaASASDDAaASpAKgBQHACOABgAV9oAiTBKAFGKAIOuAF1gGgGgYAkQGgEhQgbaASHQDcAoAFMJAIYyA

@@ -1,0 +1,149 @@
+name Canopy Dash
+biome pinelight
+tags run jump gap ceiling-kick
+size 214 24
+spawn 6 14
+goal 204 18
+
+# Starting post: turn round, stab it and launch.
+wood 4 9 1 5
+
+# Start plateau, where the two lanes split.
+rock 0 14 22 10
+
+# Lower lane: wide platforms, 3-tile gaps.
+rock 22 20 24 4
+rock 49 20 14 4
+rock 66 19 12 5
+rock 78 18 12 6
+rock 93 19 16 5
+rock 112 20 14 4
+rock 126 19 10 5
+rock 139 19 18 5
+rock 160 19 16 5
+rock 176 18 38 6
+rock 190 17 1 1
+
+# Upper lane: a hollow log to launch from, then branches spaced for kick speed.
+wood 24 14 22 1
+wood 26 10 8 1
+boost 26 11 8 3
+wood 35 11 9 1
+boost 35 12 9 2
+wood 54 14 10 1
+wood 73 13 14 1
+wood 76 10 5 1
+boost 76 11 5 2
+wood 94 13 9 1
+wood 111 14 14 1
+wood 114 11 5 1
+boost 114 12 5 2
+wood 133 14 9 1
+wood 150 14 7 1
+
+hint 11 14 Two ways down the valley
+hint 25 14 Launch in here and hold on!
+arrow 19 14 right
+arrow 181 18 right
+
+prop log 34 20
+prop pine_c 10 14
+prop split_boulder 100 19
+prop pine_arch 205 18
+
+way 204 18
+
+[fast]
+# Timings found by `tune` for 240 ticks a second.
+auto on 2.6 0.6
+auto on 3.2 9.7
+auto on 0.4 5.6
+jump 1
+left
+auto on 2.9 4.2
+auto on 5.0 5.0
+auto on 0.6 8.5
+auto on 4.1 14.7
+wait 12
+wallkick right
+auto on 2.3 3.6
+wait 16
+jump 31
+right
+jump 26
+jump 16
+auto on 4.7 9.3
+auto on 16.1 7.2
+until x>=21.3 floor
+kick on
+jump 23
+until stuck
+jump 36
+jump 24
+auto on 2.3 3.7
+jump 1
+auto on 2.6 7.3
+jump 1
+jump 34
+jump 10
+kick off
+auto on 3.3 11.5
+auto on 0.4 14.5
+jump 12
+jump off
+wait 1
+kick on
+wait 4
+auto on 7.0 4.3
+wait 14
+until x>=33.5 floor
+kick on
+jump 36
+jump 13
+until stuck
+kick off
+jump off
+wait 1
+kick on
+wait 35
+wait 30
+wait 35
+kick off
+until x>=73.5 floor
+jump 3
+kick on
+auto on 1.1 7.3
+jump 28
+wait 1
+auto on 3.1 7.4
+jump 11
+jump 96
+jump 65
+until stuck
+kick off
+auto on 12.1 6.5
+jump 40
+jump off
+wait 1
+kick on
+wait 1
+jump 10
+kick on
+jump 9
+auto on 0.4 9.3
+jump 35
+jump 55
+wait 33
+until stuck
+wait 1
+auto on 5.0 8.6
+jump 42
+auto on 8.2 8.7
+auto on 0.0 8.8
+jump 21
+auto on 4.0 0.0
+jump off
+jump 7
+kick on
+wait 34
+auto on 1.6 11.4

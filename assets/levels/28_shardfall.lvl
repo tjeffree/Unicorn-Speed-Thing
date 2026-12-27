@@ -1,0 +1,198 @@
+name Shardfall
+biome dawnspire
+tags hazard shard spikes gap ceiling-kick
+size 218 26
+spawn 5 18
+goal 207 18
+
+# A cracked gallery. Shards drop on anyone who dawdles; spikes and gaps wait for anyone who doesn't look.
+rock 14 4 190 4
+wood 0 18 26 5
+wood 29 18 22 5
+wood 54 18 22 5
+wood 79 18 24 5
+wood 106 18 22 5
+wood 131 18 22 5
+wood 156 18 22 5
+wood 181 18 37 5
+
+shard 21 8 5
+shard 46 8 5
+shard 64 8 5
+shard 73 8 5
+shard 89 8 5
+shard 99 8 5
+shard 116 8 5
+shard 125 8 5
+shard 141 8 5
+shard 150 8 5
+shard 166 8 5
+shard 175 8 5
+shard 192 8 5
+
+bramble 43 18 2
+bramble 68 18 2
+bramble 94 18 2
+bramble 120 18 2
+rock 146 17 1 1
+bramble 170 18 2
+rock 200 17 1 1
+
+# Launch spots, just after each gap.
+wood 7 14 4 1
+boost 7 15 4 3
+wood 31 14 4 2
+boost 31 16 4 2
+wood 56 14 4 2
+boost 56 16 4 2
+wood 81 14 4 2
+boost 81 16 4 2
+wood 108 14 4 2
+boost 108 16 4 2
+wood 133 14 4 2
+boost 133 16 4 2
+wood 158 14 4 2
+boost 158 16 4 2
+
+hint 13 18 Shaking means falling.\nKeep running!
+arrow 24 18 right
+arrow 204 18 right
+
+prop column_broken 48 18
+prop column 101 18
+prop banner 150 18
+prop sun_disc 213 18
+
+way 207 18
+
+[fast]
+# Timings found by `tune` for 240 ticks a second.
+auto on 4.1 9.4
+right
+auto on 11.9 15.4
+until x>=0.4 floor
+kick on
+jump 46
+until stuck
+jump 15
+jump 8
+kick off
+jump 24
+jump 6
+jump off
+jump 2
+wait 1
+kick on
+wait 12
+jump 21
+jump 25
+kick off
+until x>=27.8 floor
+jump 1
+jump 34
+jump 83
+kick on
+jump 25
+jump 18
+wait 7
+until stuck
+kick off
+jump 21
+jump off
+wait 1
+jump 4
+kick on
+until x>=61.1 floor
+jump 15
+until stuck
+kick off
+jump off
+jump 1
+auto on 7.1 11.7
+wait 13
+auto on 0.0 8.2
+jump 26
+wait 20
+auto on 7.6 6.6
+jump 5
+kick on
+jump 19
+auto on 4.9 8.3
+wait 18
+jump 33
+wait 3
+wait 12
+wait 1
+jump 37
+wait 21
+jump 6
+until stuck
+kick off
+wait 21
+jump 11
+wait 3
+wait 34
+wait 4
+jump 40
+wait 26
+auto on 0.1 1.8
+wait 24
+wait 14
+jump 11
+kick off
+wait 1
+until x>=113.4 floor
+kick on
+jump 23
+jump 17
+auto on 8.5 14.1
+until stuck
+auto on 4.9 6.8
+wait 40
+wait 9
+auto on 6.1 12.0
+auto on 2.2 16.4
+auto on 0.0 14.8
+wait 15
+auto on 2.7 11.5
+wait 30
+jump 10
+auto on 2.4 1.1
+until x>=130.1 floor
+jump 40
+jump 12
+auto on 7.3 7.3
+wait 15
+auto on 1.7 7.1
+until stuck
+wait 25
+kick off
+wait 6
+auto on 3.2 6.1
+wait 11
+wait 1
+wait 17
+auto on 0.0 4.4
+jump off
+auto on 6.0 11.6
+wait 40
+kick on
+wait 20
+wait 23
+jump 19
+jump 36
+auto on 1.6 12.1
+until x>=158.4 floor
+auto on 0.0 11.8
+wait 6
+auto on 1.8 6.0
+jump 17
+auto on 4.8 3.7
+auto on 11.0 6.8
+until stuck
+kick off
+auto on 1.4 7.8
+jump off
+kick on
+auto on 5.8 3.2
+wait 23

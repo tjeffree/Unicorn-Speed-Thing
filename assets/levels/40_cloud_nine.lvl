@@ -1,0 +1,106 @@
+name Cloud Nine
+biome rainbow
+tags slope rainbow climb ceiling-kick
+size 135 150
+spawn 5 140
+goal 10 40
+
+# Nine clouds. A ramp turns speed into height, and stabbing the cloud over it turns height back into
+# speed. Miss, and you fall in the dip and walk.
+# The upper half, going left.
+rock 112 96 6 54
+down45 106 90 6 rainbow
+rock 103 93 3 57
+down45 93 83 10
+rock 86 83 7 67
+wood 94 79 8 2
+down45 80 77 6 rainbow
+rock 77 80 3 70
+down45 66 69 11
+rock 60 69 6 81
+wood 68 65 8 2
+down45 54 63 6 rainbow
+rock 51 66 3 84
+down45 40 55 11
+rock 34 55 6 95
+wood 42 51 8 2
+down45 28 49 6 rainbow
+rock 25 52 3 98
+down45 13 40 12
+rock 11 40 2 110
+wood 16 36 8 2
+rock 0 40 11 110
+
+# Room for the lower half.
+cut 0 116 62 34
+cut 62 102 30 48
+cut 92 98 43 52
+
+# The lower half, going right.
+rock 0 140 26 10
+wood 10 136 5 1
+boost 10 137 5 3
+up45 26 140 7 rainbow
+rock 33 136 3 14
+up45 36 136 6
+rock 42 130 13 20
+wood 34 126 6 2
+up45 55 130 7 rainbow
+rock 62 126 3 24
+up45 65 126 6
+rock 71 120 13 30
+wood 63 116 6 2
+up45 84 120 8 rainbow
+rock 92 115 3 35
+up45 95 115 6
+rock 101 109 14 41
+wood 93 105 6 2
+up45 115 109 8 rainbow
+rock 123 101 10 49
+wood 126 91 7 2
+spring 123 101 9.5
+rock 133 0 2 150
+
+hint 17 140 Off the ramp, into the cloud.\nIt gives you your speed back
+arrow 116 96 left
+
+prop tree_b 46 130
+prop sunflower 76 120
+prop tree_a 106 109
+prop puddle 6 40
+prop arch 4 40
+
+way 123 101 spring
+way 115 96
+way 10 40
+
+[fast]
+# Timings found by `tune` for 240 ticks a second.
+right
+until x>=6.9 floor
+ceiling
+until x>=32.9 floor
+ceiling
+until x>=61.4 floor
+ceiling
+until x>=91.3 floor
+ceiling
+until x>=122.2 floor
+kick on
+jump 25
+until stuck
+kick off
+jump off
+left
+wait 1
+kick on
+wait 1
+kick off
+until x<=105.8 floor
+ceiling
+until x<=80.3 floor
+ceiling
+until x<=55.7 floor
+ceiling
+until x<=30.1 floor
+ceiling

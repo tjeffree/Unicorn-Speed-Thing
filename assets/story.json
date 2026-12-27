@@ -1,0 +1,507 @@
+{
+  "sequence": [
+    {
+      "level_path": "res://scenes/Levels/B2_WhistlingDunes/L07_Tailwind.tscn",
+      "vignette_id": "intro_1",
+      "notes": "Opens biome 2, once walls and ceilings have been taught."
+    },
+    {
+      "level_path": "res://scenes/Levels/B2_WhistlingDunes/L09_TheLongWhistle.tscn",
+      "vignette_id": "after_1_momentum",
+      "notes": "Once the wind has been met, before level 09."
+    },
+    {
+      "level_path": "res://scenes/Levels/B3_TheAdmiringDeep/L13_SoftLanding.tscn",
+      "vignette_id": "after_2_the_cave_watches",
+      "notes": "Opens biome 3, before level 13."
+    },
+    {
+      "level_path": "res://scenes/Levels/B4_Tangleglow/L19_PageSkip.tscn",
+      "vignette_id": "after_3_blink_ethic",
+      "notes": "Opens biome 4, before level 19. Both give blink back to the Iron Band."
+    },
+    {
+      "level_path": "res://scenes/Levels/B5_Dawnspire/L25_LooseFooting.tscn",
+      "vignette_id": "after_4_vertical_dominion",
+      "notes": "Opens biome 5, before level 25."
+    },
+    {
+      "level_path": "res://scenes/Levels/B6_Hushbell/L31_FirstBell.tscn",
+      "vignette_id": "after_5_the_far_side",
+      "notes": "Opens biome 6, before level 31."
+    },
+    {
+      "level_path": "res://scenes/Levels/B7_RainbowsEnd/L37_AfterTheRain.tscn",
+      "vignette_id": "after_6_the_rain_stops",
+      "notes": "Opens biome 7, before level 37."
+    }
+  ],
+  "nodes": {
+    "intro_1": {
+      "title": "A choice of gifts",
+      "body_bbcode": "[center][color=#ffffff]The last tree lets you go, and the hill gives you something for the road.[/color]\n[color=#cfcfe6]You will keep every gift you choose, all the way to the end.[/color]\n\n[color=#a8a8c8]On a sunlit stone: a vial of stardust and a polished iron band.\nOne celebrates lightness.\nThe other celebrates strength.[/color][/center]",
+      "choices": [
+        {
+          "id": "stardust_draft",
+          "name": "Stardust",
+          "label": "Drink the Stardust Draft",
+          "gains": [
+            "Blink is back 40% sooner",
+            "Blink reaches 40% higher"
+          ],
+          "costs": [
+            "Your horn slips off walls"
+          ],
+          "after_bbcode": "[center][color=#8fc7ff]You laugh as the world feels wonderfully close and far at the same time.[/color][/center]",
+          "effects": [
+            {
+              "type": "set_ability",
+              "ability": "WallStick",
+              "enabled": false,
+              "id": "story:intro_1:stardust_draft:WallStick"
+            },
+            {
+              "type": "stat_mul",
+              "stat": "BlinkCooldown",
+              "mul": 0.6,
+              "id": "story:intro_1:stardust_draft:BlinkCooldown"
+            },
+            {
+              "type": "stat_add",
+              "stat": "BlinkMaxUpDistance",
+              "add": 120.0,
+              "id": "story:intro_1:stardust_draft:BlinkMaxUpDistance"
+            },
+            {
+              "type": "stat_add",
+              "stat": "BlinkHorizontalOffset",
+              "add": 10.0,
+              "id": "story:intro_1:stardust_draft:BlinkHorizontalOffset"
+            }
+          ]
+        },
+        {
+          "id": "iron_oath",
+          "name": "Iron Band",
+          "label": "Wear the Iron Band",
+          "gains": [
+            "Launches start 25% faster",
+            "You run 10% faster"
+          ],
+          "costs": [
+            "No blink until Tangleglow"
+          ],
+          "after_bbcode": "[center][color=#ffd38f]You feel grounded, steady, and wonderfully unstoppable.[/color][/center]",
+          "effects": [
+            {
+              "type": "set_ability",
+              "ability": "Blink",
+              "enabled": false,
+              "id": "story:intro_1:iron_oath:Blink"
+            },
+            {
+              "type": "stat_mul",
+              "stat": "KickMinSpeed",
+              "mul": 1.25,
+              "id": "story:intro_1:iron_oath:KickMinSpeed"
+            },
+            {
+              "type": "stat_add",
+              "stat": "MaxRunSpeed",
+              "add": 40.0,
+              "id": "story:intro_1:iron_oath:MaxRunSpeed"
+            }
+          ]
+        }
+      ]
+    },
+    "after_1_momentum": {
+      "title": "The breeze joins your run",
+      "body_bbcode": "[center][color=#ffffff]The passage widens into a flowing corridor.[/color]\n[color=#cfcfe6]A friendly wind rushes past, eager to play along.[/color]\n\n[color=#a8a8c8]You can race with it…\nor move at your own careful rhythm.[/color][/center]",
+      "choices": [
+        {
+          "id": "let_it_carry",
+          "name": "Racing Wind",
+          "label": "Race with the wind",
+          "gains": [
+            "You run 25% faster",
+            "You get going sooner"
+          ],
+          "costs": [
+            "You take longer to stop"
+          ],
+          "after_bbcode": "[center][color=#8fc7ff]You bound forward like a comet skipping across the sky.[/color][/center]",
+          "effects": [
+            {
+              "type": "stat_mul",
+              "stat": "MaxRunSpeed",
+              "mul": 1.25,
+              "id": "story:after_1_momentum:let_it_carry:MaxRunSpeed"
+            },
+            {
+              "type": "stat_mul",
+              "stat": "RunAccel",
+              "mul": 1.15,
+              "id": "story:after_1_momentum:let_it_carry:RunAccel"
+            },
+            {
+              "type": "stat_mul",
+              "stat": "RunFriction",
+              "mul": 0.75,
+              "id": "story:after_1_momentum:let_it_carry:RunFriction"
+            }
+          ]
+        },
+        {
+          "id": "hold_the_line",
+          "name": "Rhythm",
+          "label": "Keep your rhythm",
+          "gains": [
+            "Each launch soon after the last gains 8%",
+            "Jumps pressed a little early or late still count",
+            "You stop quicker"
+          ],
+          "costs": [],
+          "after_bbcode": "[center][color=#ffd38f]One, two, and through. Each step lands exactly where you want it.[/color][/center]",
+          "effects": [
+            {
+              "type": "stat_add",
+              "stat": "Rhythm",
+              "add": 0.08,
+              "id": "story:after_1_momentum:hold_the_line:Rhythm"
+            },
+            {
+              "type": "stat_mul",
+              "stat": "RunFriction",
+              "mul": 1.25,
+              "id": "story:after_1_momentum:hold_the_line:RunFriction"
+            },
+            {
+              "type": "stat_add",
+              "stat": "CoyoteTime",
+              "add": 0.03,
+              "id": "story:after_1_momentum:hold_the_line:CoyoteTime"
+            },
+            {
+              "type": "stat_add",
+              "stat": "JumpBufferTime",
+              "add": 0.05,
+              "id": "story:after_1_momentum:hold_the_line:JumpBufferTime"
+            }
+          ]
+        }
+      ]
+    },
+    "after_2_the_cave_watches": {
+      "title": "The cave admires you",
+      "body_bbcode": "[center][color=#ffffff]You feel the space around you paying attention.[/color]\n[color=#cfcfe6]Not judging — admiring.[/color]\n\n[color=#a8a8c8]You can slow down and enjoy being seen…\nor dash ahead with playful confidence.[/color][/center]",
+      "choices": [
+        {
+          "id": "meet_its_gaze",
+          "name": "Admired",
+          "label": "Let them look",
+          "gains": [
+            "Launch close past danger and blink comes back",
+            "Jumps pressed a little early or late still count"
+          ],
+          "costs": [],
+          "after_bbcode": "[center][color=#8fc7ff]Everyone holds their breath when you do that. Do it again.[/color][/center]",
+          "effects": [
+            {
+              "type": "stat_add",
+              "stat": "Daring",
+              "add": 1.0,
+              "id": "story:after_2_the_cave_watches:meet_its_gaze:Daring"
+            },
+            {
+              "type": "stat_add",
+              "stat": "CoyoteTime",
+              "add": 0.04,
+              "id": "story:after_2_the_cave_watches:meet_its_gaze:CoyoteTime"
+            },
+            {
+              "type": "stat_add",
+              "stat": "JumpBufferTime",
+              "add": 0.06,
+              "id": "story:after_2_the_cave_watches:meet_its_gaze:JumpBufferTime"
+            }
+          ]
+        },
+        {
+          "id": "deny_it",
+          "name": "Thick Skin",
+          "label": "Laugh it off",
+          "gains": [
+            "The first hurt of each try throws you up instead",
+            "You run 8% faster"
+          ],
+          "costs": [],
+          "after_bbcode": "[center][color=#ffd38f]You grin and show the cave what you can do.[/color][/center]",
+          "effects": [
+            {
+              "type": "stat_add",
+              "stat": "Laughs",
+              "add": 1.0,
+              "id": "story:after_2_the_cave_watches:deny_it:Laughs"
+            },
+            {
+              "type": "stat_mul",
+              "stat": "MaxRunSpeed",
+              "mul": 1.08,
+              "id": "story:after_2_the_cave_watches:deny_it:MaxRunSpeed"
+            },
+            {
+              "type": "stat_mul",
+              "stat": "RunAccel",
+              "mul": 1.1,
+              "id": "story:after_2_the_cave_watches:deny_it:RunAccel"
+            }
+          ]
+        }
+      ]
+    },
+    "after_3_blink_ethic": {
+      "title": "A lesson in magic",
+      "body_bbcode": "[center][color=#ffffff]Your horn sparkles with playful energy.[/color]\n[color=#cfcfe6]Blinking feels like skipping pages in a book you love.[/color]\n\n[color=#a8a8c8]Do you use it freely for fun…\nor save it for when it truly shines?[/color][/center]",
+      "choices": [
+        {
+          "id": "burn_it_bright",
+          "name": "Playful Magic",
+          "label": "Use magic playfully",
+          "gains": [
+            "Blink is back 40% sooner"
+          ],
+          "costs": [
+            "Blink reaches a little less high"
+          ],
+          "after_bbcode": "[center][color=#8fc7ff]You blink about like a star in fast-forward.[/color][/center]",
+          "effects": [
+            {
+              "type": "set_ability",
+              "ability": "Blink",
+              "enabled": true,
+              "id": "story:after_3_blink_ethic:burn_it_bright:Blink"
+            },
+            {
+              "type": "stat_mul",
+              "stat": "BlinkCooldown",
+              "mul": 0.6,
+              "id": "story:after_3_blink_ethic:burn_it_bright:BlinkCooldown"
+            },
+            {
+              "type": "stat_add",
+              "stat": "BlinkMaxUpDistance",
+              "add": -40.0,
+              "id": "story:after_3_blink_ethic:burn_it_bright:BlinkMaxUpDistance"
+            },
+            {
+              "type": "stat_add",
+              "stat": "BlinkHorizontalOffset",
+              "add": 8.0,
+              "id": "story:after_3_blink_ethic:burn_it_bright:BlinkHorizontalOffset"
+            }
+          ]
+        },
+        {
+          "id": "hold_it_sacred",
+          "name": "Thoughtful Magic",
+          "label": "Use magic thoughtfully",
+          "gains": [
+            "Blink reaches further, up and down"
+          ],
+          "costs": [
+            "Blink takes 15% longer to come back"
+          ],
+          "after_bbcode": "[center][color=#ffd38f]You let the sparkle build before you release it.[/color][/center]",
+          "effects": [
+            {
+              "type": "set_ability",
+              "ability": "Blink",
+              "enabled": true,
+              "id": "story:after_3_blink_ethic:hold_it_sacred:Blink"
+            },
+            {
+              "type": "stat_mul",
+              "stat": "BlinkCooldown",
+              "mul": 1.15,
+              "id": "story:after_3_blink_ethic:hold_it_sacred:BlinkCooldown"
+            },
+            {
+              "type": "stat_add",
+              "stat": "BlinkMaxUpDistance",
+              "add": 80.0,
+              "id": "story:after_3_blink_ethic:hold_it_sacred:BlinkMaxUpDistance"
+            },
+            {
+              "type": "stat_add",
+              "stat": "BlinkMaxDownDistance",
+              "add": 60.0,
+              "id": "story:after_3_blink_ethic:hold_it_sacred:BlinkMaxDownDistance"
+            },
+            {
+              "type": "stat_add",
+              "stat": "BlinkHorizontalOffset",
+              "add": 2.0,
+              "id": "story:after_3_blink_ethic:hold_it_sacred:BlinkHorizontalOffset"
+            }
+          ]
+        }
+      ]
+    },
+    "after_4_vertical_dominion": {
+      "title": "Discovering the sky",
+      "body_bbcode": "[center][color=#ffffff]The ceiling above glows softly like morning clouds.[/color]\n[color=#cfcfe6]Up doesn’t feel far away anymore.[/color]\n\n[color=#a8a8c8]You can learn to live in the air…\nor keep your joy racing along the ground.[/color][/center]",
+      "choices": [
+        {
+          "id": "claim_the_ceiling",
+          "name": "Sky Dancer",
+          "label": "Dance in the air",
+          "gains": [
+            "Launches start 15% faster"
+          ],
+          "costs": [],
+          "after_bbcode": "[center][color=#8fc7ff]You discover that up is just another direction to play in.[/color][/center]",
+          "effects": [
+            {
+              "type": "stat_mul",
+              "stat": "KickMinSpeed",
+              "mul": 1.15,
+              "id": "story:after_4_vertical_dominion:claim_the_ceiling:KickMinSpeed"
+            }
+          ]
+        },
+        {
+          "id": "reject_the_heights",
+          "name": "Stampede",
+          "label": "Race along the ground",
+          "gains": [
+            "Run without a break and you reach launch speed",
+            "You get going sooner"
+          ],
+          "costs": [
+            "Your horn slips off ceilings"
+          ],
+          "after_bbcode": "[center][color=#ffd38f]You run like a rainbow drawn across the earth.[/color][/center]",
+          "effects": [
+            {
+              "type": "set_ability",
+              "ability": "CeilingStick",
+              "enabled": false,
+              "id": "story:after_4_vertical_dominion:reject_the_heights:CeilingStick"
+            },
+            {
+              "type": "stat_add",
+              "stat": "Stampede",
+              "add": 1.0,
+              "id": "story:after_4_vertical_dominion:reject_the_heights:Stampede"
+            },
+            {
+              "type": "stat_mul",
+              "stat": "RunAccel",
+              "mul": 1.15,
+              "id": "story:after_4_vertical_dominion:reject_the_heights:RunAccel"
+            }
+          ]
+        }
+      ]
+    },
+    "after_5_the_far_side": {
+      "title": "The far side of the morning",
+      "body_bbcode": "[center][color=#ffffff]Behind the spire it is still last night.[/color]\n[color=#cfcfe6]A town sleeps under the snow with its bells tied up in frost. They have been waiting for somebody loud.[/color]\n\n[color=#a8a8c8]The smallest bell asks what it should wish for you.[/color][/center]",
+      "choices": [
+        {
+          "id": "long_echo",
+          "name": "Long Echo",
+          "label": "Wish for a long echo",
+          "gains": [
+            "Bells ring 40% longer",
+            "Let go for a moment and a launch goes on"
+          ],
+          "costs": [],
+          "after_bbcode": "[center][color=#8fc7ff]The note hangs in the cold air long after you have gone. It is still hanging there now.[/color][/center]",
+          "effects": [
+            {
+              "type": "stat_mul",
+              "stat": "RingTime",
+              "mul": 1.4,
+              "id": "story:after_5_the_far_side:long_echo:RingTime"
+            },
+            {
+              "type": "stat_add",
+              "stat": "LaunchGrace",
+              "add": 0.25,
+              "id": "story:after_5_the_far_side:long_echo:LaunchGrace"
+            }
+          ]
+        },
+        {
+          "id": "bright_voice",
+          "name": "Bright Voice",
+          "label": "Wish for a bright voice",
+          "gains": [
+            "Every launch takes 1.5 s off the wait for blink"
+          ],
+          "costs": [],
+          "after_bbcode": "[center][color=#ffd38f]You did not know you could make that sound. Neither did the windows.[/color][/center]",
+          "effects": [
+            {
+              "type": "stat_add",
+              "stat": "LaunchRest",
+              "add": 1.5,
+              "id": "story:after_5_the_far_side:bright_voice:LaunchRest"
+            }
+          ]
+        }
+      ]
+    },
+    "after_6_the_rain_stops": {
+      "title": "The rain stops to watch",
+      "body_bbcode": "[center][color=#ffffff]Every bell is awake, and the night has run out of reasons to stay.[/color]\n[color=#cfcfe6]It rains once, politely, so that there can be a rainbow. It comes down right in front of you.[/color]\n\n[color=#a8a8c8]It has been following you since the first hill, one colour at a time.\nThere is room on it for one more wish.[/color][/center]",
+      "choices": [
+        {
+          "id": "wear_the_rainbow",
+          "name": "Rainbow Coat",
+          "label": "Wear the rainbow",
+          "gains": [
+            "Launches start 12% faster"
+          ],
+          "costs": [],
+          "after_bbcode": "[center][color=#8fc7ff]It fits. Of course it fits. It was yours.[/color][/center]",
+          "effects": [
+            {
+              "type": "stat_mul",
+              "stat": "KickMinSpeed",
+              "mul": 1.12,
+              "id": "story:after_6_the_rain_stops:wear_the_rainbow:KickMinSpeed"
+            }
+          ]
+        },
+        {
+          "id": "thank_the_rain",
+          "name": "Light as Rain",
+          "label": "Thank the rain",
+          "gains": [
+            "You jump 18% higher",
+            "You fall more softly"
+          ],
+          "costs": [],
+          "after_bbcode": "[center][color=#ffd38f]The rain says it was nothing, really, and goes quite pink.[/color][/center]",
+          "effects": [
+            {
+              "type": "stat_mul",
+              "stat": "JumpVelocity",
+              "mul": 1.06,
+              "id": "story:after_6_the_rain_stops:thank_the_rain:JumpVelocity"
+            },
+            {
+              "type": "stat_mul",
+              "stat": "Gravity",
+              "mul": 0.95,
+              "id": "story:after_6_the_rain_stops:thank_the_rain:Gravity"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,42 @@
+# Round and round the pond.
+name Skates
+bpm 138
+key Eb bells
+bar 6
+space 3 0.40 2.4
+lead celesta reed musicbox whistle
+chords strings snow harp
+runner musicbox harp celesta
+bass round upright
+run 0 1 2 3 2 1
+run 0 2 3 4 3 2
+run 0 . 2 . 3 .
+run 4 3 2 3 2 1
+strum x..o..
+strum x.oo.o
+walk 1 1 . . . . .
+walk 2 1 . . . 1 .
+walk 2 1 . . 6 . .
+walk 3 1 . 1 6 . 1
+walk 3 1 . 6 . 1 .
+drums 1 i:x-------o---
+drums 1 z:o---x---o---
+drums 2 K:x----------- q:----x---x---
+drums 2 K:x----------- z:o---x---x--- i:x---o---o---
+drums 3 k:x-------o--- q:----x---x--- h:x-o-x-o-x-o-
+drums 3 k:x----------- z:o-o-x-o-x-o- g:x-----------
+fill q:----x---x---
+fill i:x-x-x-x-xxxx
+chord EB 1 1 3 4 5
+chord CM 0 0 1 3 5
+chord FS 2 2 4 5 6
+chord BB -1 -1 1 2 4
+chord GM -2 -2 2 3 4
+part A
+chords CM CM EB EB FS FS GM BB
+tune 5 - 6 8 - 6 | 5 - - 3 - - | 4 - 6 8 - 9 | 8 - - 6 - - | 7 - 9 10 - 9 | 7 - - 5 - - | 4 - 3 2 - 3 | 4 - - - - .
+part B
+chords EB BB CM GM EB BB FS BB
+tune 8 - - 6 - - | 7 - - 4 - - | 6 - - 5 - - | 4 - - - - . | 8 - - 11 - - | 9 - - 7 - - | 5 - - 7 - - | 9 - - - - .
+part C
+chords CM CM GM GM FS FS BB BB

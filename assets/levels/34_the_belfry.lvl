@@ -1,0 +1,229 @@
+name The Belfry
+biome hushbell
+tags climb bell spring launch
+size 30 92
+spawn 14 88
+goal 13 8
+
+# Up the inside of the tower, from side to side. Ring, and there is a floor to run across. The solid
+# floors catch anyone who falls. Small eaves stop the walls being climbed instead, and the storeys are
+# a little too far apart to blink from one to the next.
+rock 0 0 7 92
+rock 23 0 7 92
+rock 7 88 16 4
+
+# Spring, ring, run.
+spring 9 88 9.5
+bell 9 77
+bell 10 77
+chime 11 80 8
+rock 19 80 4 1
+rock 7 80 1 1
+spring 20 80 9.5
+bell 20 69
+bell 19 69
+chime 11 72 8
+rock 7 72 4 1
+rock 22 72 1 1
+spring 9 72 9.5
+bell 9 61
+bell 10 61
+chime 11 64 8
+rock 19 64 4 1
+rock 7 64 1 1
+spring 20 64 9.5
+bell 20 53
+bell 19 53
+rock 7 56 12 1
+rock 22 56 1 1
+
+# Ring before you spring.
+spring 8 56 9.5
+bell 12 53
+chime 12 48 4
+rock 16 48 7 1
+spring 21 48 9.5
+bell 17 45
+chime 14 40 4
+rock 7 40 7 1
+spring 8 40 9.5
+bell 12 37
+rock 11 32 12 1
+
+# Leap for the bell, and the floor grows out of it.
+spring 20 32 9.5
+bell 17 24
+bell 16 24
+bell 15 24
+chime 11 24 4
+rock 7 24 4 1
+rock 22 24 1 1
+spring 9 24 9.5
+bell 12 16
+bell 13 16
+bell 14 16
+chime 15 16 4
+rock 19 16 4 1
+rock 7 16 1 1
+spring 20 16 9.5
+bell 20 5
+bell 19 5
+rock 7 8 12 1
+rock 22 8 1 1
+
+prop lantern 21 88
+prop bell_frame 17 88
+
+way 9 88 spring
+way 20 80 spring
+way 9 72 spring
+way 20 64 spring
+way 12 56 ring
+way 8 56 spring
+way 17 48 ring
+way 21 48 spring
+way 12 40 ring
+way 8 40 spring
+way 20 32 spring
+way 9 24 spring
+way 20 16 spring
+way 13 8
+
+[fast]
+# Timings found by `tune`.
+left
+until x<=12.7
+until y<=87.7
+right
+kick on
+until stuck
+kick off
+wait 1
+kick on
+wait 7
+kick off
+until x>=17.6 y<=83.4
+stop
+until y<=76.7
+left
+kick on
+until stuck
+kick off
+wait 1
+kick on
+wait 13
+kick off
+until x<=11.8 y<=76.6
+stop
+until y<=65.5
+right
+kick on
+until stuck
+kick off
+wait 1
+kick on
+wait 2
+kick off
+until x>=17.6 y<=69.3
+stop
+until y<=58.3
+left
+kick on
+until stuck
+kick off
+wait 1
+kick on
+wait 17
+kick off
+until x<=14.6 floor y<=63.4
+stop
+until x<=13.9
+left
+jump 26
+until x<=13.8 floor
+until y<=55.9
+right
+wait 18
+left
+kick on
+until stuck
+kick off
+right
+wait 1
+kick on
+wait 15
+kick off
+until x>=15.2 floor y<=53.3
+stop
+until x>=15.5
+right
+jump 30
+until x>=17.4 floor
+until y<=47.8
+left
+wait 18
+right
+kick on
+until stuck
+kick off
+left
+wait 1
+kick on
+wait 15
+kick off
+until x<=14.5 floor y<=41.0
+stop
+until x<=14.1
+left
+jump 4
+until x<=13.5 floor
+until y<=37.4
+right
+wait 17
+left
+kick on
+until stuck
+kick off
+right
+wait 1
+kick on
+wait 29
+kick off
+until x>=17.6 y<=34.4
+stop
+until y<=31.7
+wait 7
+right
+kick on
+until stuck
+kick off
+left
+wait 1
+kick on
+wait 1
+kick off
+until x<=11.8 y<=33.0
+stop
+until y<=23.5
+wait 7
+left
+kick on
+until stuck
+kick off
+right
+wait 1
+kick on
+wait 3
+kick off
+until x>=17.4 y<=20.9
+stop
+until y<=9.7
+left
+kick on
+until stuck
+kick off
+wait 1
+kick on
+wait 14
+kick off
+until y<=12.8

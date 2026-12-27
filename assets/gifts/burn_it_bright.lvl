@@ -1,0 +1,17 @@
+name Playful Magic
+biome tangle
+size 44 11
+spawn 3 10
+
+# Three seconds from one blink to the next. It is usually five.
+rock 0 10 44 1
+wood 6 6 38 1
+wood 25 2 19 1
+
+[fast]
+right
+until x>=6.4
+jumpblink
+until x>=30
+jumpblink
+wait 42

@@ -1,0 +1,14 @@
+name Racing Wind
+biome dunes
+size 32 9
+spawn 2 7
+
+# A jump at an ordinary run crosses five tiles, and this is six.
+rock 0 7 13 2
+rock 19 7 13 2
+
+[fast]
+right
+until x>=12.75
+jump 30
+wait 80

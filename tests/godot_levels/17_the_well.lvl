@@ -1,0 +1,88 @@
+name The Well
+biome deep
+tags descent climb spring drop-kick wall-kick
+size 64 78
+spawn 6 10
+goal 57 10
+
+# Down one shaft, along the bottom, up the other.
+rock 0 10 14 68
+rock 0 0 2 10
+rock 28 4 8 64
+rock 50 10 14 68
+rock 62 0 2 10
+rock 14 74 36 4
+
+# Safe: ledges down, then a long drop...
+wood 14 17 5 1
+wood 23 23 5 1
+wood 14 29 5 1
+wood 23 35 5 1
+
+# ...and springs up. The outer wall is left clear for kicking.
+spring 46 74 10
+wood 36 67 7 1
+spring 37 67 14
+wood 43 59 5 1
+spring 46 59 14
+wood 36 51 7 1
+spring 37 51 14
+wood 43 43 5 1
+spring 46 43 14
+wood 36 35 7 1
+spring 37 35 14
+wood 43 27 5 1
+spring 46 27 14
+wood 36 19 9 1
+spring 43 19 14
+
+hint 9 10 Ledges for the careful.\nThe middle for the brave
+hint 25 74 A wall catches all the speed of a fall.\nStick, launch, and keep kicking up the far wall!
+arrow 12 10 right
+arrow 21 74 right
+
+eye 32 12 1.0
+eye 32 40 1.2
+prop coral_c 10 10
+prop coral_b 60 10
+
+way 16 17
+way 25 23
+way 16 29
+way 25 35
+way 20 74
+way 46 74 spring
+way 37 67 spring
+way 46 59 spring
+way 37 51 spring
+way 46 43 spring
+way 37 35 spring
+way 46 27 spring
+way 43 19 spring
+way 57 10
+
+[fast]
+right
+until x>=13.2
+jump 24
+until x>=19.4
+left
+wait 15
+stop
+until y>=35
+left
+wallkick right
+until x>=46
+wallkick up
+rekick up
+rekick up
+rekick up
+rekick up
+rekick up
+rekick up
+rekick up
+rekick up
+rekick up
+rekick up
+rekick up
+rekick up

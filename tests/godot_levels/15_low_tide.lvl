@@ -1,0 +1,80 @@
+name Low Tide
+biome deep
+tags tunnel gap pool ceiling-kick spring
+size 226 22
+spawn 5 14
+goal 214 14
+
+# One long tunnel. The roof is always in reach, so every tile is a chance to launch.
+rock 0 0 14 6
+rock 14 0 196 11
+rock 210 0 16 5
+rock 0 14 30 8
+pool 30 14 3 8
+rock 33 14 16 8
+pool 49 14 3 8
+rock 52 14 22 8
+rock 78 14 18 8
+pool 96 14 3 8
+rock 99 14 21 8
+rock 124 14 24 8
+pool 148 14 3 8
+rock 151 14 17 8
+rock 172 14 54 8
+
+# Where the roof dips, launches gain speed.
+rock 57 11 7 1
+rock 82 11 6 1
+rock 130 11 7 1
+rock 156 11 6 1
+boost 14 11 196 3
+
+# Springs in the tunnel: hold on and go.
+spring 102 14 2.3
+spring 176 14 2.3
+
+hint 9 14 The roof is in reach the whole way.\nLaunch, hold on, launch again!
+arrow 12 14 right
+arrow 206 14 right
+
+eye 24 7 0.7
+eye 45 7 0.7
+eye 70 7 0.7
+eye 92 7 0.7
+eye 116 7 0.7
+eye 142 7 0.7
+eye 166 7 0.7
+eye 196 7 0.7
+prop coral_c 219 14
+
+way 214 14
+
+[fast]
+right
+auto on
+until x>=14 floor
+ceiling
+until x>=56 floor
+ceiling
+until x>=81 floor
+ceiling
+until x>=100.5
+kick on
+until stuck
+kick off
+wait 1
+kick on
+wait 1
+kick off
+until x>=129 floor
+ceiling
+until x>=155 floor
+ceiling
+until x>=174.5
+kick on
+until stuck
+kick off
+wait 1
+kick on
+wait 1
+kick off

@@ -1,0 +1,19 @@
+name Rainbow Coat
+biome rainbow
+size 58 12
+spawn 2 11
+
+# Off the end of a rainbow a launch goes up as well as on, and a little more speed goes a long way.
+rock 0 11 20 1
+rock 7 7 5 2
+up26 16 11 2 rainbow
+rock 20 9 1 3
+rock 39 9 19 3
+
+[fast]
+right
+until x>=6.6 floor
+ceiling
+until x>=18.4
+jump 40
+wait 95

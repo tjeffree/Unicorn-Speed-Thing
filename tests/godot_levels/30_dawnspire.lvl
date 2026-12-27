@@ -1,0 +1,149 @@
+name Dawnspire
+biome dawnspire
+tags finale slope wind spring blink drop-kick wall-kick crumble
+size 260 68
+spawn 5 40
+goal 228 12
+
+# 1. Pinelight: hills, and one low branch.
+rock 0 40 16 28
+up26 16 40 4
+rock 24 36 8 32
+down45 32 36 4
+rock 36 40 10 28
+wood 8 36 4 1
+boost 8 37 4 3
+wood 26 32 4 2
+boost 26 34 4 2
+
+# 2. Whistling Dunes: wind over the gaps.
+wind 39 36 12 4 right
+rock 50 40 19 28
+wood 52 36 4 2
+boost 52 38 4 2
+wind 61 36 12 4 right
+
+# 3. The Admiring Deep: springs, and a roof to throw them at.
+wood 72 40 23 4
+wood 75 36 8 1
+boost 75 37 8 3
+spring 76 40 3.3
+spring 89 40 10
+rock 95 35 18 33
+
+# 4. Tangleglow: two lanes, one way through.
+wood 113 35 45 2
+wood 114 30 42 1
+rock 126 31 2 4
+rock 146 22 2 8
+sparkle 134 28.5
+
+# 5. Dawnspire: the plunge. Catch the left wall beside the way out.
+rock 155 37 3 26
+rock 164 8 3 45
+wood 161 42 3 1
+wood 160 51 3 1
+wood 161 60 26 4
+crumble 188 60 3
+wood 193 60 14 4
+bramble 173 60 2
+crumble 209 59 3
+wood 212 60 48 8
+
+# The summit. Springs up the near tower, or run flat out into the far wall and let it throw you
+# straight up between the spires.
+rock 226 12 6 45
+rock 237 16 23 52
+rock 211 0 3 56
+boost 226 57 6 3
+spring 224 60 14
+wood 214 52 7 1
+spring 215 52 14
+wood 221 44 5 1
+spring 224 44 14
+wood 214 36 7 1
+spring 215 36 14
+wood 221 28 5 1
+spring 224 28 14
+wood 214 20 7 1
+spring 218 20 14
+
+hint 11 40 One last run.\nEverything you know, all the way to the sunrise
+hint 152 35 Down...
+hint 220 60 ...and up!
+arrow 104 35 right
+arrow 121 35 up
+arrow 183 60 right
+
+prop banner 20 38
+prop column 58 40
+prop column_broken 86 40
+prop banner 101 35
+prop column 139 35
+prop sun_disc 241 16
+
+way 121 30 blinkup
+way 141 35 blinkdown
+way 162 42
+way 160.4 51
+way 175 60
+way 224 60 spring
+way 215 52 spring
+way 224 44 spring
+way 215 36 spring
+way 224 28 spring
+way 218 20 spring
+way 228 12
+
+[fast]
+right
+auto on
+until x>=6.8 floor
+ceiling
+until x>=25 floor
+ceiling
+until x>=51.4 floor
+ceiling
+until x>=73.6
+kick on
+until stuck
+kick off
+wait 1
+kick on
+wait 1
+kick off
+until x>=113 floor
+jumpblink
+until x>=138 floor
+blinkdown
+auto off
+until x>=145
+stop
+until slow
+right
+until x>=158.1
+left
+wait 17
+stop
+until y>=40
+restick left
+wallkick right
+auto on
+until x>=209
+auto off
+until x>=215 floor
+jump 8
+until x>=229 floor
+jump 24
+wallkick up
+rekick up
+rekick up
+rekick up
+rekick up
+rekick up
+rekick up
+rekick up
+switch
+rekick up
+rekick up
+rekick up

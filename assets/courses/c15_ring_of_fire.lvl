@@ -1,0 +1,80 @@
+# Every room has one lantern and one way out, and the lantern turns you to face it: down, up, over, along. Go round until
+# you are pointing at the way out, and let go. Going round costs nothing but time, so a late hand gets another go.
+# The first way out is under the ledge you start from. Gold paper, so nobody just drops through it: it takes the speed of the
+# swing.
+name Ring of Fire
+biome bigtop
+tags swing paper
+size 172 61
+spawn 4 14
+goal 82 52
+
+rock 0 0 172 61
+# The start, and round the first lantern.
+cut 1 2 25 12
+cut 13 14 13 4
+wood 2 10 1 4
+swing 20.5 13 4.5 gold
+cut 15 18 5 5
+paper 15 18 5 1 1487
+# Down, under and up.
+cut 15 22 22 14
+swing 24.5 27 7 gold
+cut 28 6 9 16
+# Over the wall.
+cut 28 6 16 10
+cut 39 16 5 6
+swing 37 12 5 gold
+paper 39 20 5 1
+# Round two corners.
+cut 39 22 36 13
+swing 47.5 26.5 8.5 gold
+paper 56 22 1 13 1487
+swing 64 22 7 gold
+cut 58 18 18 5
+cut 66 6 11 18
+# Along the top, through hoops that want an early letting go.
+cut 66 6 59 15
+swing 81.5 13.5 6 gold
+rock 87 18 1 3
+paper 87 6 1 12
+swing 96 12 5.5 gold
+rock 104 18 1 3
+paper 104 6 1 12
+swing 112 12.5 5.5 gold
+rock 122 18 1 3
+paper 122 6 1 12
+# Round again.
+cut 123 6 13 19
+swing 130 15.5 5 gold
+paper 124 25 7 1 1487
+cut 124 25 7 6
+# Under and up once more, and over.
+cut 124 29 21 15
+swing 135.5 33 8 gold
+cut 139 6 6 27
+cut 139 6 16 15
+swing 146 16 5 gold
+cut 148 6 7 50
+paper 148 25 7 1 1487
+# Back underneath, twice as fast, through gold.
+swing 142.5 47 7 gold
+cut 135 47 20 10
+cut 90 49 65 8
+paper 131 49 1 8 1487
+swing 117 46 7 gold
+cut 111 43 11 6
+paper 107 49 1 8 1487
+# Under, up and over, into the goal.
+swing 96 47 7 gold
+cut 89 40 14 17
+cut 87 27 6 26
+swing 85.5 33 5 gold
+cut 80 27 13 8
+cut 80 27 6 25
+paper 80 40 6 1
+
+hint 8 14 A gold lantern takes you right round.\nYou fly off the way you are going:\nlet go on the way down.
+
+[fast]
+tape rCABAA-AFzKgCAGgEsADoAUIoAjUAaAFCKAI8AGgBQigCNACoAUIoAi4AaAFCKAImAOgBQigCKwBoAUIoAiwAaAFCKAIuAKgBQigCOABoAUIoAiQAqAFDIAIsAKABQiACKABgAUBgAikAYAFCIAI2AGABQ

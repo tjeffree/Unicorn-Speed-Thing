@@ -1,0 +1,104 @@
+name Evensong
+biome hushbell
+tags bell chain slope launch gap
+size 172 34
+spawn 5 20
+goal 160 15
+
+# Over the roofs of the town. Every bridge leads to the next bell, and there is nothing underneath.
+# One ring lasts a runner one bridge. It lasts a launch two or three.
+rock 0 20 16 14
+wood 9 17 2 1
+bell 11 17
+boost 9 18 2 2
+chime 16 20 9
+
+up45 25 20 2
+rock 27 18 6 16
+down45 33 18 2
+wood 29 15 2 1
+bell 31 15
+boost 29 16 2 2
+chime 35 20 8
+
+# Up to the clock tower and down again.
+up45 43 20 3
+rock 46 17 5 17
+bell 48 14
+chime 52 16 4
+chime 57 15 4
+rock 62 14 7 20
+wood 65 11 2 1
+bell 67 11
+boost 65 12 2 2
+chime 69 16 4
+chime 74 18 4
+
+# A chimney in the middle of a bridge: no bell, so keep going.
+rock 79 20 7 14
+bell 84 17
+chime 86 20 4
+rock 90 20 3 14
+chime 93 20 4
+up45 97 20 2
+rock 99 18 6 16
+wood 101 15 2 1
+bell 103 15
+boost 101 16 2 2
+
+chime 105 18 8
+rock 113 18 6 16
+bell 116 15
+down45 119 18 4
+chime 123 22 7
+up45 130 22 4
+rock 134 18 6 16
+wood 135 15 2 1
+bell 137 15
+boost 135 16 2 2
+chime 140 18 11
+up45 151 18 3
+rock 154 15 18 19
+
+arrow 6 20 right
+arrow 155 15 right
+
+prop chimney 28 18
+prop lantern 80 20
+prop chimney 91 20
+prop chimney 118 18
+prop well 167 15
+
+way 11 20 ring
+way 31 18 ring
+way 48 17 ring
+way 67 14 ring
+way 84 20 ring
+way 103 18 ring
+way 116 18 ring
+way 137 18 ring
+way 160 15
+
+[fast]
+# Timings found by `tune`.
+right
+auto on
+until x>=7.6 floor
+ceiling
+until x>=26.5 floor y<=19.0
+ceiling
+until x>=45.0
+auto off
+until x>=46.4 floor
+jump 6
+until x>=50.8 floor
+jump 5
+until x>=54.4 floor
+jump 6
+until x>=57.4 floor
+ceiling
+auto on
+until x>=97.0 floor y<=20.0
+ceiling
+until x>=133.3 floor y<=23.3
+ceiling

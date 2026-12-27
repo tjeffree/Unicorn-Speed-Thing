@@ -1,0 +1,152 @@
+name Pinelight Derby
+biome pinelight
+tags run jump gap slope hazard ceiling-kick wall-kick
+size 120 36
+spawn 4 30
+goal 8 13
+
+# Out along the ground.
+rock 0 30 22 6
+# Thorns, not pits: two bare walls to bounce between lead straight up to the goal.
+rock 22 31 3 5
+bramble 22 31 3
+rock 55 29 3 7
+bramble 55 29 3
+wood 11 26 8 1
+boost 11 27 8 3
+wood 44 25 4 1
+boost 44 26 4 2
+wood 83 27 4 1
+boost 83 28 4 2
+rock 25 30 14 6
+bramble 35 30 2
+up26 39 30 2
+rock 43 28 12 8
+rock 58 28 10 8
+down26 68 28 2
+rock 72 30 16 6
+bramble 79 30 2
+up26 88 30 4
+up45 96 26 6
+rock 102 20 4 16
+up45 106 20 5
+rock 111 15 9 21
+rock 118 4 2 11
+
+# Back through the treetops.
+wood 102 14 6 1
+wood 87 13 12 1
+wood 75 14 9 1
+wood 63 13 9 1
+wood 49 14 11 1
+wood 35 13 11 1
+wood 26 14 6 1
+wood 4 13 19 1
+wood 92 10 5 1
+boost 92 11 5 2
+wood 54 11 5 1
+boost 54 12 5 2
+
+hint 7 30 Out along the ground,\nhome through the treetops
+hint 114 15 Leap back into the treetops!
+arrow 111 15 left
+arrow 85 30 right
+arrow 21 13 left
+
+prop split_boulder 104 20
+prop log 74 30
+prop pine_arch 16 13
+
+way 114 15
+way 110.9 15 leap
+way 8 13
+
+[fast]
+# Timings found by `tune` for 240 ticks a second.
+right
+auto on 5.3 13.2
+auto on 4.4 3.8
+jump 17
+until x>=8.3 floor
+kick on
+auto on 0.0 5.2
+jump 32
+auto on 1.7 6.4
+wait 17
+until stuck
+auto on 4.6 10.9
+jump off
+auto on 4.6 5.1
+wait 1
+kick on
+auto on 5.1 6.7
+jump 13
+jump 6
+wait 2
+wait 51
+until x>=43.5 floor
+kick on
+auto on 16.8 7.7
+jump 101
+auto on 4.1 6.5
+auto on 3.5 7.8
+until stuck
+kick off
+jump off
+wait 1
+kick on
+jump 7
+auto on 3.0 13.6
+wait 6
+kick off
+kick on
+wait 22
+jump 33
+auto on 3.0 12.6
+auto on 4.8 5.2
+kick off
+auto on 2.5 9.5
+auto on 8.3 7.5
+auto on 0.4 11.3
+auto on 2.8 7.2
+jump off
+wait 1
+kick on
+auto on 1.6 2.1
+wait 18
+auto on 3.1 9.9
+auto on 4.0 13.5
+auto on 5.1 14.0
+kick off
+until x>=110.3 floor
+auto on 7.1 7.0
+jump 21
+jump 10
+jump 24
+wallkick left
+until x<=94.8 floor
+kick on
+kick off
+jump off
+wait 11
+wait 1
+kick on
+wait 5
+wait 6
+wait 12
+jump 18
+until x<=70.1 floor
+jump 11
+until x<=65.4 floor
+jump 18
+kick on
+jump 3
+until stuck
+wait 16
+jump 9
+kick on
+wait 9
+wait 7
+auto on 1.9 9.4
+wait 21
+kick off

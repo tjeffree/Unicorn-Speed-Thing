@@ -1,0 +1,83 @@
+# Two galleons side by side, and the unicorn is the cannonball. Every shot is answered by the other ship, half a deck
+# higher, flat and hard. One that falls short mostly comes down on a deck, a gun or two further back. Then it is up the
+# masts, straight from gun to gun, where a bad shot only drops you back into the barrel; across to hers, under the
+# sail, and up again. The sails are cushions for whoever falls short. The last shot is for home.
+name Broadside
+biome carnival
+tags cannon rubber
+size 78 86
+spawn 37 76
+goal 9 15
+
+# The sea, which is a net.
+rock 0 82 78 4
+rubber 48 80 10 2
+rock 30 78 18 4
+rock 58 75 20 7
+
+# The hulls, padded inside.
+rock 30 11 5 67
+rubber 34 14 1 34
+rubber 35 50 1 21
+rock 73 40 5 35
+rubber 72 40 1 33
+cut 31 71 5 5
+rubber 30 71 1 5
+wood 40 72 4 1
+
+# Gun decks, with a fender at the end of each.
+rock 30 76 18 2
+rubber 47 76 1 2
+cannon 47 75 36 0.7
+rock 59 73 14 2
+rubber 58 73 1 2
+cannon 58 72 147.5 0.65 gold
+rock 35 69 11 2
+rubber 46 69 1 2
+cannon 46 68 27.5 0.6 gold
+rock 60 66 12 2
+rubber 59 66 1 2
+cannon 59 65 148.5 0.6 gold
+rock 35 62 10 2
+rubber 45 62 1 2
+cannon 45 61 27.5 0.6 gold
+rock 61 59 11 2
+rubber 60 59 1 2
+cannon 60 58 148.5 0.6 gold
+rock 35 55 10 2
+rubber 45 55 1 2
+cannon 45 54 27.5 0.6 gold
+# Between the ships hangs a gun with a short fuse, for a shot that hardly leaves the barrel: up past two others.
+cannon 53 53 112 0 gold
+rock 61 52 11 2
+rubber 60 52 1 2
+cannon 60 51 150 0.6 gold
+
+# The main deck, her sail, and two guns up the mast.
+rock 35 48 9 2
+rubber 44 48 1 2
+cannon 45 47 88 0.5 gold
+rubber 55 29 2 15
+wood 42 41 3 1
+cannon 45 40 88 0.5 gold
+wood 42 34 3 1
+cannon 45 33 41 0.5 gold
+
+# Three guns on her mast, and a sail to aim at going the other way.
+wood 57 28 3 1
+cannon 56 27 92 0.5 gold
+rubber 44 13 2 14
+wood 57 21 3 1
+cannon 56 20 92 0.5 gold
+wood 57 14 3 1
+cannon 56 13 152.5 0.5 gold
+cannon 47 11 156 0 gold
+
+# The poop deck, and the quay.
+rock 30 11 11 3
+cannon 40 10 147 0.6 gold
+rock 0 15 22 71
+rock 22 24 8 62
+
+[fast]
+tape 2RIBoAUVoAgGoAVIoBoBoAcXoAiIAaASvwGgBZwBoBoUIJUBoBIvAIQBoBIyIIABoBIjAKwBoBIBIMIBoBI2IDWgEiQgdKASGSBFoBIfIEegEhUgP6ASVcAF

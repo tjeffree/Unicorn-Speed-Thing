@@ -1,0 +1,127 @@
+name Needle Season
+biome dunes
+tags hazard wind updraft ceiling-kick
+size 192 26
+spawn 5 19
+goal 182 19
+
+# Starting post: turn round, stab it and launch.
+wood 3 14 1 5
+
+rock 0 19 54 7
+rock 54 18 50 8
+down26 104 18 1
+rock 106 19 86 7
+
+# Small patches to hop, and gardens too wide to hop without the updraft or a launch.
+bramble 13 19 2
+bramble 29 19 2
+bramble 38 19 8
+wind 37 14 10 5 up
+bramble 78 18 2
+bramble 88 18 8
+wind 87 13 10 5 up
+bramble 134 19 2
+bramble 145 19 9
+wind 144 14 11 5 up
+bramble 173 19 2
+
+rock 18 15 5 1
+boost 18 16 5 3
+rock 67 14 5 2
+boost 67 16 5 2
+rock 121 15 5 2
+boost 121 17 5 2
+
+hint 8 19 Needles! Hop over the small patches
+hint 34 19 Jump into the updraft and float across
+arrow 84 18 right
+arrow 177 19 right
+
+prop horn_big 116 19
+prop ribcage 61 18
+prop horn_big_l 187 19
+
+way 182 19
+
+[fast]
+# Timings found by `tune` for 240 ticks a second.
+left
+jump 1
+wait 7
+jump 25
+wallkick right
+auto on 8.6 1.6
+right
+wait 11
+wait 23
+auto on 0.9 1.1
+jump 9
+wait 14
+until x>=20.7 floor
+jump 3
+auto on 3.6 6.3
+auto on 3.5 7.7
+wait 4
+auto on 6.8 6.1
+auto on 0.0 10.5
+auto on 5.6 5.0
+kick on
+jump 26
+jump 20
+auto on 6.8 3.1
+until stuck
+jump 19
+jump off
+jump 52
+auto on 0.6 9.3
+wait 3
+jump 42
+kick on
+jump 7
+wait 44
+auto on 4.3 11.1
+until x>=71.7 floor
+auto on 6.8 10.0
+kick on
+wait 7
+jump 30
+auto on 4.3 7.1
+jump 3
+until stuck
+auto on 5.7 5.9
+jump off
+wait 57
+jump 4
+jump 20
+kick off
+wait 6
+auto on 2.5 5.0
+auto on 2.5 6.9
+jump 9
+jump 11
+auto on 3.0 0.5
+jump 19
+jump 2
+until stuck
+kick off
+wait 34
+jump off
+auto on 0.9 11.1
+auto on 3.2 7.8
+auto on 2.0 9.1
+wait 17
+auto on 2.6 7.4
+jump 27
+wait 17
+auto on 2.7 15.2
+auto on 2.0 13.5
+jump 16
+auto on 0.0 8.5
+jump 24
+wait 16
+auto on 2.2 9.8
+auto on 4.8 3.2
+kick on
+auto on 0.9 4.0
+wait 21

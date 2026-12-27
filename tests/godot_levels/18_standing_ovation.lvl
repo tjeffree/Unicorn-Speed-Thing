@@ -1,0 +1,95 @@
+name Standing Ovation
+biome deep
+tags spring cycle pool ceiling-kick wall-kick drop-kick
+size 150 58
+spawn 5 26
+goal 50 50
+
+# All the way round one enormous eye, with everything the Deep has taught.
+rock 0 0 150 3
+rock 148 3 2 55
+rock 0 26 20 32
+spring 14 26 11
+
+# Over the top
+rock 20 19 18 39
+rock 38 19 12 5
+anemone 32 19 2 30
+rock 54 19 21 5
+pool 66 19 3 1
+rock 78 18 22 6
+anemone 94 18 2 70
+rock 104 19 22 5
+
+# Down the far side
+wood 136 26 4 1
+wood 144 33 4 1
+wood 134 40 4 1
+
+# And back along the bottom
+rock 118 50 30 8
+rock 92 50 22 8
+pool 98 50 3 8
+rock 66 51 22 7
+anemone 72 51 2 0
+rock 38 50 25 8
+rock 38 24 4 26
+
+rock 24 15 5 1
+boost 24 16 5 3
+rock 56 15 5 2
+boost 56 17 5 2
+rock 81 14 5 2
+boost 81 16 5 2
+spring 82 18 2.3
+rock 107 15 5 2
+boost 107 17 5 2
+rock 122 46 5 2
+boost 122 48 5 2
+rock 105 46 5 2
+boost 105 48 5 2
+rock 78 47 5 2
+boost 78 49 5 2
+
+hint 9 26 Everyone is watching. Show them!
+arrow 17 26 right
+arrow 122 19 right
+arrow 142 50 left
+
+eye 80 36 4.2
+eye 30 9 0.8
+eye 132 10 0.8
+prop coral_c 46 50
+
+way 146 50
+way 50 50
+
+[fast]
+right
+auto on
+until x>=22.6 floor
+ceiling
+until x>=54.6 floor
+ceiling
+until x>=80
+kick on
+until stuck
+kick off
+wait 1
+kick on
+wait 1
+kick off
+until x>=106 floor
+ceiling
+until x>=122
+auto off
+until x>=147.2
+restick right
+wallkick left
+auto on
+until x<=127.6 floor
+ceiling
+until x<=110.6 floor
+ceiling
+until x<=83.6 floor
+ceiling

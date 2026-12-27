@@ -1,0 +1,215 @@
+//! Finds ways to the goal nobody has thought of: every combination of moves from every situation it can
+//! reach, always carrying on from the earliest. The tools use it to look for shortcuts, to prove that a level
+//! can be finished, and to find a first line through a new course.
+
+use super::bot::{self, Style};
+use super::level::Level;
+use super::mods::Mods;
+use super::player::Hold;
+use super::tape::Tape;
+use super::{Controls, Event, Outcome, PLAY_RATE, Sim, V2};
+use crate::threads::{parallel, spare};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Arc;
+
+/// Ticks a move is held for before thinking again: a tenth of a second.
+const STRIDE: u32 = 24;
+
+#[derive(Clone, Copy)]
+enum Jump {
+    Off,
+    Hold,
+    Again,
+}
+
+#[derive(Clone, Copy)]
+struct Move {
+    x: f64,
+    jump: Jump,
+    kick: bool,
+    down: bool,
+}
+
+fn moves(launches: bool) -> Vec<Move> {
+    let mut out = Vec::new();
+    for x in [1.0, -1.0, 0.0] {
+        for jump in [Jump::Off, Jump::Hold, Jump::Again] {
+            for kick in [false, true] {
+                if launches || !kick {
+                    out.push(Move { x, jump, kick, down: false });
+                }
+            }
+        }
+        out.push(Move { x, jump: Jump::Again, kick: false, down: true });
+    }
+    out
+}
+
+struct Node {
+    sim: Sim,
+    held: Controls,
+    step: u32,
+}
+
+/// Plays one move, noting it on a tape if there is one. `None` if it killed the unicorn.
+fn play(from: &Node, m: Move, mut tape: Option<&mut Tape>) -> Option<Node> {
+    let mut sim = from.sim.clone();
+    let mut held = from.held;
+    let was_on_floor = sim.player.body.on_floor;
+    for t in 0..STRIDE {
+        let want = match m.jump {
+            Jump::Off => false,
+            Jump::Hold => true,
+            Jump::Again => t > 0 || !from.held.jump,
+        };
+        let now = Controls { x: m.x, down: m.down, jump: want, kick: m.kick, ..Controls::default() };
+        let c = now.after(&held);
+        held = now;
+        if let Some(t) = &mut tape {
+            t.note(&c);
+        }
+        sim.step(&c);
+        match sim.outcome {
+            Outcome::Died => return None,
+            Outcome::Finished => break,
+            Outcome::Playing => {}
+        }
+        // Think again at once when something changes.
+        let changed = sim.events.iter().any(|e| matches!(e, Event::Stick | Event::Blink { .. } | Event::Spring | Event::Hook(_) | Event::Bounce { .. } | Event::Load(_) | Event::Pop(_)))
+            || sim.player.body.on_floor && !was_on_floor;
+        if changed && t >= 1 {
+            break;
+        }
+    }
+    Some(Node { sim, held, step: 0 })
+}
+
+/// Situations alike enough that only the first to get there matters.
+fn kind(n: &Node) -> u64 {
+    let p = &n.sim.player;
+    let b = &p.body;
+    let cell = |v: f64, by: f64| (v / by).round() as i64 as u64 & 0x3fff;
+    let (hold, trick) = match p.hold {
+        Hold::Free => (b.on_floor as u64, 0),
+        Hold::Ceiling => (2, 0),
+        Hold::Wall => (3, 0),
+        Hold::Swing(_) => (0, 1),
+        // In a cannon, all that changes is where the marker is.
+        Hold::Barrel(b) => (0, 2 | ((b.since * 12.0) as u64 & 0x3f) << 2),
+    };
+    let blink = (p.blink_cooldown_left() <= 0.0) as u64 | (p.air_blink_used() as u64) << 1;
+    cell(b.pos.x, 32.0)
+        | cell(b.pos.y, 32.0) << 14
+        | (cell(b.vel.x, 160.0) & 0x3f) << 28
+        | (cell(b.vel.y, 250.0) & 0x3f) << 34
+        | hold << 40
+        | blink << 42
+        | (n.held.jump as u64) << 44
+        // How much of a bell's ring is left, in half seconds.
+        | ((n.sim.gadgets.ringing().max(0.0) / 30.0).ceil() as u64 & 7) << 45
+        | trick << 48
+}
+
+/// A way to the goal.
+pub struct Found {
+    /// In 60ths of a second.
+    pub ticks: f64,
+    pub path: Vec<V2>,
+    pub tape: Tape,
+}
+
+/// The quickest way to the goal it can find, carrying on from up to `width` situations at a time, and giving
+/// up at `limit` 60ths of a second.
+pub fn hunt(level: &Arc<Level>, mods: &Mods, launches: bool, limit: f64, width: usize) -> Option<Found> {
+    explore(level, mods, launches, limit, width).0
+}
+
+/// The same, and everywhere it got to on the way.
+pub fn explore(level: &Arc<Level>, mods: &Mods, launches: bool, limit: f64, width: usize) -> (Option<Found>, Vec<V2>) {
+    let moves = moves(launches);
+    let mut steps: Vec<(u32, V2, usize)> = Vec::new();
+    let sim = Sim::new(level.clone(), PLAY_RATE, 5, mods.clone());
+    steps.push((0, sim.player.body.pos, 0));
+    let mut waiting: BTreeMap<u32, Vec<Node>> = BTreeMap::new();
+    waiting.insert(0, vec![Node { sim, held: Controls::default(), step: 0 }]);
+    let mut seen: HashSet<u64> = HashSet::new();
+    let mut best: Option<(u32, u32)> = None;
+
+    while let Some((slot, nodes)) = waiting.pop_first() {
+        let now = slot * STRIDE;
+        if now as f64 / PLAY_RATE.0 as f64 > limit || best.is_some_and(|b| b.0 <= now) {
+            break;
+        }
+        // Too many to follow them all, so follow some from every part of the level: shortcuts often
+        // start out in the wrong direction. The fastest in each part go first.
+        let mut parts: HashMap<(i32, i32), Vec<Node>> = HashMap::new();
+        for n in nodes {
+            let p = n.sim.player.body.pos;
+            parts.entry(((p.x / 256.0) as i32, (p.y / 256.0) as i32)).or_default().push(n);
+        }
+        let share = (width / parts.len()).max(4);
+        let mut chosen = Vec::new();
+        let mut parts: Vec<_> = parts.into_iter().collect();
+        parts.sort_by_key(|p| p.0);
+        for (_, mut list) in parts {
+            list.sort_by(|a, b| {
+                // Somebody in a cannon is as good as on the way.
+                let speed = |n: &Node| {
+                    let p = &n.sim.player;
+                    if p.loaded().is_some() { p.launch_speed() } else { p.body.vel.length() }
+                };
+                speed(b).total_cmp(&speed(a)).then(a.step.cmp(&b.step))
+            });
+            let fast = share / 2;
+            let skip = (list.len().saturating_sub(fast) / (share - fast)).max(1);
+            chosen.extend(list.into_iter().enumerate().filter(|(i, _)| *i < fast || (i - fast).is_multiple_of(skip)).map(|(_, n)| n).take(share));
+        }
+
+        let tries = parallel(&chosen, spare(), |_, n| {
+            let mut got: Vec<_> = moves.iter().enumerate().filter_map(|(k, m)| Some((n.step, k, play(n, *m, None)?))).collect();
+            got.sort_by_key(|r| r.2.sim.ticks);
+            got
+        });
+        for (parent, how, mut n) in tries.into_iter().flatten() {
+            if n.sim.outcome == Outcome::Finished {
+                if best.is_none_or(|b| n.sim.ticks < b.0) {
+                    steps.push((parent, n.sim.player.body.pos, how));
+                    best = Some((n.sim.ticks, steps.len() as u32 - 1));
+                }
+                continue;
+            }
+            if seen.insert(kind(&n)) {
+                n.step = steps.len() as u32;
+                steps.push((parent, n.sim.player.body.pos, how));
+                waiting.entry((n.sim.ticks / STRIDE).max(slot + 1)).or_default().push(n);
+            }
+        }
+    }
+    let found = best.map(|(ticks, mut at)| {
+        let (mut path, mut how) = (vec![steps[at as usize].1], Vec::new());
+        while at != 0 {
+            how.push(steps[at as usize].2);
+            at = steps[at as usize].0;
+            path.push(steps[at as usize].1);
+        }
+        path.reverse();
+        let mut tape = Tape::default();
+        let mut node = Node { sim: Sim::new(level.clone(), PLAY_RATE, 5, mods.clone()), held: Controls::default(), step: 0 };
+        for k in how.into_iter().rev() {
+            node = play(&node, moves[k], Some(&mut tape)).expect("it worked the first time");
+        }
+        Found { ticks: ticks as f64 / PLAY_RATE.0 as f64, path, tape }
+    });
+    (found, steps.into_iter().map(|s| s.1).collect())
+}
+
+/// The way a bot takes.
+pub fn bot_path(level: &Arc<Level>, mods: &Mods, style: Style) -> Option<Found> {
+    let mut path = Vec::new();
+    let (sim, tape) = bot::run(level, style, 5, mods, PLAY_RATE.hz() * 80, |s| {
+        if s.ticks > 0 && s.ticks.is_multiple_of(STRIDE) {
+            path.push(s.player.body.pos);
+        }
+    });
+    (sim.outcome == Outcome::Finished).then_some(Found { ticks: sim.ticks as f64 / PLAY_RATE.0 as f64, path, tape })
+}

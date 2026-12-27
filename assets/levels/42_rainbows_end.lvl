@@ -1,0 +1,103 @@
+name Rainbow's End
+biome rainbow
+tags finale slope rainbow wind spring blink drop-kick crumble bell
+size 350 116
+spawn 5 60
+goal 336 100
+
+# 1. Pinelight: a low branch, hills and thorns.
+rock 0 60 22 56
+wood 9 56 5 1
+boost 9 57 5 3
+up26 22 60 3 rainbow
+down26 28 57 3 rainbow
+rock 34 60 4 56
+bramble 35 60 2
+up26 38 60 3 rainbow
+down26 44 57 6 rainbow
+
+# 2. Whistling Dunes: off a ramp and across the gap, with the wind behind you.
+up26 56 63 3 rainbow
+cut 62 60 5 56
+wind 57 55 14 6 right
+rock 67 61 11 55
+up26 78 61 2 rainbow
+down26 82 59 7 rainbow
+
+# 3. The Admiring Deep: something shy, then a spring with a roof to throw you at.
+rock 96 66 14 50
+anemone 99 66 2 30
+spring 107 66 11
+rock 109 56 41 60
+wood 103 50 13 2
+
+# 4. Tangleglow: this way is shut, so blink.
+wood 120 51 30 1
+rock 138 52 12 4
+sparkle 116 53.5
+
+# 5. Dawnspire: the plunge. A rainbow at the bottom turns the fall round the corner, and the wall
+# above it does it better.
+cut 150 51 8 65
+rock 158 0 4 80
+down45 150 82 8 rainbow
+rock 158 90 15 26
+bramble 163 90 2
+crumble 173 90 3
+rock 176 90 11 26
+
+# 6. Hushbell: ring, and run while it lasts.
+bell 184 86
+chime 187 90 9
+rock 196 90 8 26
+
+# 7. All the way up, and the long way down.
+up45 204 90 32 rainbow
+rainbow 236 58 6 58
+down26 242 58 42 rainbow
+rock 326 100 24 16
+
+hint 15 60 One last run,\nand all of it is yours
+
+eye 128 62 1.0
+
+prop tree_a 3 60
+prop pinwheel 72 61
+prop puddle 97 66
+prop prism 126 56
+prop tree_b 180 90
+prop sunflower 201 90
+prop puddle 239 58
+prop arch 330 100
+prop pot 340 100
+prop sunflower 344 100
+
+way 105 66
+way 107 66 spring
+way 112 56
+way 132 56
+way 134 51 blinkup
+way 160 90
+way 184 90 ring
+way 199 90
+way 336 100
+
+[fast]
+# Timings found by `tune` for 240 ticks a second.
+right
+until x>=6.4 floor
+ceiling
+until x>=28.0 floor
+jump 117
+until x>=53.3 floor
+until x>=61.0 floor
+jump 113
+until x>=98.6 floor
+until x>=131.4 floor
+jump 5
+wait 7
+jump 72
+until x>=186.0 floor
+until x>=184.0 floor
+jump 76
+until x>=206.3 floor

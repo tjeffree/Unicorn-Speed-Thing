@@ -1,0 +1,164 @@
+name Page Skip
+biome tangle
+tags blink lanes ceiling-kick
+size 206 23
+spawn 5 17
+goal 196 17
+
+# Two floors, one above the other. Walls force a swap; sparkles recharge the blink.
+rock 0 17 206 6
+wood 20 12 168 1
+
+rock 36 13 2 4
+rock 66 4 2 8
+rock 96 13 2 4
+rock 126 4 2 8
+rock 156 13 2 4
+
+sparkle 44 10.5
+sparkle 74 15.5
+sparkle 104 10.5
+sparkle 134 15.5
+sparkle 164 10.5
+
+# Early swaps dodge these.
+bramble 46 12 2
+bramble 80 17 2
+bramble 112 12 2
+bramble 140 17 2
+bramble 174 12 2
+
+# Launch spots.
+wood 8 13 4 1
+boost 8 14 4 3
+wood 52 8 5 2
+boost 52 10 5 2
+wood 85 13 5 2
+boost 85 15 5 2
+wood 115 8 5 2
+boost 115 10 5 2
+wood 145 13 5 2
+boost 145 15 5 2
+
+hint 15 17 Jump, then jump again in the air\nto blink through the floor above
+hint 57 12 Hold down and jump\nto blink through the floor below
+arrow 32 17 up
+arrow 200 17 left
+
+prop doorway 31 17
+prop doorway 61 12
+prop doorway 91 17
+prop doorway 121 12
+prop doorway 151 17
+prop knot 184 17
+
+way 31 12 blinkup
+way 61 17 blinkdown
+way 91 12 blinkup
+way 121 17 blinkdown
+way 151 12 blinkup
+way 196 17
+
+[fast]
+# Timings found by `tune` for 240 ticks a second.
+wait 1
+right
+until x>=5.3 floor
+auto on 1.7 8.0
+jump 23
+auto on 1.5 2.6
+auto on 14.5 25.3
+kick on
+jump 63
+until stuck
+jump 9
+auto on 2.0 2.0
+kick off
+wait 1
+kick on
+auto on 2.7 7.8
+jump 9
+auto on 8.3 13.5
+jump 44
+wait 27
+kick off
+until x>=25.8 floor
+jump 4
+wait 22
+jump 10
+wait 8
+wait 25
+until x>=55.7 floor
+blinkdown
+wait 1
+until x>=85.9 floor
+kick on
+auto on 8.0 10.0
+jump 76
+until stuck
+kick off
+jump 35
+jump 15
+jump off
+wait 1
+jump 1
+jump 19
+jump 18
+kick on
+jump 33
+jump 13
+kick off
+until x>=91.8 floor
+wait 14
+jump 13
+wait 1
+jump 10
+jump 15
+wait 11
+until x>=115.0 floor
+kick on
+jump 14
+jump 21
+jump 23
+until stuck
+kick off
+auto on 5.3 10.3
+jump 15
+jump off
+jump 25
+wait 1
+kick on
+jump 1
+wait 11
+kick off
+until x>=122.9 floor
+blinkdown
+wait 12
+wait 20
+wait 18
+until x>=145.7 floor
+kick on
+jump 67
+auto on 1.5 4.9
+until stuck
+kick off
+jump off
+wait 1
+kick on
+wait 3
+auto on 4.2 4.7
+kick off
+jump 30
+jump 32
+auto on 0.0 9.6
+wait 14
+jump 7
+jump 6
+wait 20
+auto on 6.3 4.9
+auto on 14.4 5.9
+wait 37
+wait 2
+jump 45
+auto on 5.8 9.6
+wait 20

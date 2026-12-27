@@ -1,0 +1,58 @@
+# The net is the teacher. Every bay is padded, so that a throw gone wrong comes straight back into the ring it was
+# thrown from. First over a floor, then over a net, then up on to a higher tower, where only a jump from the very end of the
+# swing will do; then from one lantern to the next with nothing in between, and off the last tower into a dive, which the
+# biggest lantern turns into the throw to the podium.
+name First Catch
+biome bigtop
+tags swing rubber
+size 206 42
+spawn 6 16
+goal 195 19
+
+# The ground under it all.
+rock 0 22 206 20
+cut 37 22 15 6
+cut 60 22 15 5
+cut 83 22 66 7
+cut 158 22 21 13
+# The high board, and a stage under the first lantern.
+rock 0 16 12 26
+wood 4 11 1 5
+rock 12 22 20 20
+swing 19 14
+# Over a net.
+rock 29 18 7 24
+rubber 28 19 1 3
+rubber 36 28 16 1
+rubber 36 19 1 9
+swing 43 14
+rock 53 17 6 25
+rubber 52 18 1 10
+# Over another, and up on to a higher tower.
+rubber 59 27 16 1
+rubber 59 18 1 9
+swing 66 13
+rock 76 15 6 27
+rubber 75 16 1 11
+# From one lantern to the next.
+rubber 82 29 67 1
+rubber 82 16 1 13
+swing 89 11
+swing 105 13
+swing 121 10
+swing 137 11
+rock 150 16 7 26
+rubber 149 17 1 12
+# The plunge, and the throw to the podium.
+rubber 157 35 23 1
+rubber 157 17 1 18
+swing 165 12 7
+rock 180 19 26 23
+rubber 179 20 1 15
+
+hint 9 16 A lantern takes hold of the horn by itself.\nHold on to the end of the swing, and\npress {jump} when the rope turns green!
+hint 15 22 Jump up into the ring!
+hint 31 18 Missed? The net throws you back.\nHold {jump} to go higher.
+
+[fast]
+tape xBACABeABRiAGg6gBRjgCAHgBQGgCAGgBS-gCEngBUigCAGgBfEB4AEXoAgBoAXcAeABKqAIGKASI6AF7AGgGr4BoAWrAqAadOAFAaAIAaAFFKAIZuAFMaAIAaAF

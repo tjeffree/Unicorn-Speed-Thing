@@ -1,0 +1,38 @@
+name Candyfloss
+bpm 122
+key F major
+swing 0.14
+space 3 0.26 1.3
+lead reed whistle calliope marimba
+chords piano guitar squeeze
+runner marimba pluck guitar
+bass upright bass
+run 0 . 2 1 . 2 3 .
+run 0 2 . 3 2 . 1 .
+run 3 . 2 3 . 1 2 .
+quick 0 . 2 . 3 . 2 . 4 . 3 . 2 . 1 .
+strum .x.x.x.x
+strum ..x...x.
+strum x..x.xo.
+walk 1 1 . . . 5 . . .
+walk 2 1 . 3 . 5 . 3 .
+walk 2 1 . . 1 5 . . 5
+walk 3 1 . 3 . 5 . 6 5
+walk 3 1 5 3 . 5 . 8 5
+drums 1 q:x---x---x---x---
+drums 1 r:----x-------x---
+drums 2 K:x-------x------- q:x-o-x-o-x-o-x-o- r:----x-------x---
+drums 2 K:x-----x--------- h:--x---x---x---x- s:----x-------x---
+drums 3 k:x-------x-x----- s:----x-------x-o- h:x-oxx-oxx-oxx-ox
+drums 3 k:x---x---x---x--- c:----x-------x--- z:o-x-o-x-o-x-o-xo b:------x--x----x-
+fill s:----x--x--x-x-xx
+fill b:x-x--x-x-x--x-x-
+part A
+chords 1 6 2 5 1 6 2 5
+tune 5 - 6 5 3 - 5 - | 6 - 5 3 1 - - - | 4 - 5 4 2 - 4 - | 5 - - - 7 - - - | 8 - 7 6 5 - 3 - | 6 - 5 3 1 - - - | 2 - 3 4 6 - 4 - | 5 - - - - - . .
+part B
+chords 4 4 1 1 2 5 1 1
+tune 6 - - 8 6 - 4 - | 6 - 5 4 6 - - - | 5 - - 8 5 - 3 - | 5 - 4 3 5 - - - | 4 - 6 - 8 - 6 - | 7 - 9 - 7 - 5 - | 8 - - - 5 - 3 - | 1 - - - . . . .
+part C
+chords 6 3 4 1 2 2 5 5
+tune 8 - - - 6 - - - | 7 - - - 5 - - - | 6 - - - 8 - - - | 5 - - - - - . . | 4 - - - 6 - - - | 8 - - - 6 - - - | 7 - - - 9 - - - | 9 - - - - - . .

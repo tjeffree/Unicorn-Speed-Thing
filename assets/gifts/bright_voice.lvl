@@ -1,0 +1,26 @@
+name Bright Voice
+biome hushbell
+size 66 11
+spawn 2 10
+
+# A blink, three launches, and blink is back.
+rock 0 10 66 1
+rock 5 7 61 1
+rock 10 4 5 1
+rock 21 4 6 1
+rock 33 4 6 1
+rock 44 2 22 1
+
+[fast]
+right
+until x>=5.4
+jumpblink
+until x>=9.6 floor
+ceiling
+until x>=20.2 floor
+ceiling
+until x>=32.2 floor
+ceiling
+until x>=43
+jumpblink
+wait 38

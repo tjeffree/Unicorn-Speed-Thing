@@ -1,0 +1,69 @@
+name First Gallop
+biome pinelight
+tags run jump slope ceiling-kick
+size 168 22
+spawn 5 17
+goal 156 17
+
+# Ground path: 1-tile steps and shallow dips, nothing to fall into.
+rock 0 17 18 5
+rock 18 16 6 6
+up26 24 16 3
+rock 30 13 9 9
+down45 39 13 4
+rock 43 17 9 5
+rock 52 18 2 4
+rock 54 17 12 5
+rock 66 16 8 6
+rock 74 18 3 4
+rock 77 17 3 5
+rock 80 16 14 6
+rock 94 15 10 7
+down26 104 15 1
+rock 106 16 16 6
+rock 122 15 8 7
+rock 130 14 8 8
+down26 138 14 3
+rock 144 17 24 5
+rock 150 16 1 1
+
+# High branches, reached from the first hilltop. The canopy over the second one is the first launch
+# spot; the lower ones after it add speed on top, for anyone who can hit them cleanly.
+wood 42 12 10 1
+wood 54 11 12 1
+wood 57 7 8 1
+boost 57 8 8 3
+wood 72 11 15 1
+wood 76 8 6 1
+boost 76 9 6 2
+wood 93 10 10 1
+wood 98 9 2 1
+wood 110 10 14 1
+wood 113 7 6 1
+boost 113 8 6 2
+
+hint 9 17 Move: {move}\nJump: {jump}
+hint 20 16 Hold jump to go higher
+hint 45 17 Press {restart} to restart at any time
+hint 55 11 Low ceiling! Jump and hold {kick} to stick,\nthen press it again to launch
+arrow 37 13 right
+arrow 147 17 right
+
+prop pine_arch 157 17
+prop pine_c 33 13
+prop log 60 17
+prop split_boulder 100 15
+
+way 156 17
+
+[fast]
+right
+auto on
+until x>=37.8
+jump 24
+until x>=55.2 floor
+ceiling
+until x>=75.6 floor
+ceiling
+until x>=112.4 floor
+ceiling

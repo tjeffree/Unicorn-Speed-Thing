@@ -1,0 +1,45 @@
+name Jack-in-the-Box
+biome tangle
+tags one-screen blink spring gap
+size 30 17
+spawn 2 16
+goal 23 16
+
+# The whole level is one screen: the camera never moves. The goal is in sight from the start, on the
+# other side of a wall. The only way is up, over and down again.
+rock 0 0 1 17
+rock 29 0 1 17
+rock 0 16 30 1
+rock 16 4 1 12
+
+# Middle floor, left room: seven rows up, just out of a blink's reach, except from the step.
+rock 1 9 9 1
+rock 10 10 6 1
+rock 12 15 3 1
+rock 2 8 3 1
+sparkle 6 7.5
+
+# Top floor, with a hole for whoever comes up fast enough.
+wood 1 3 6 1
+wood 11 3 15 1
+bramble 19 3 2
+
+# Middle floor, right room, with a way down at each end: a gap, or a sparkle and a blink.
+wood 19 10 10 1
+sparkle 26 8.5
+
+# Blinking keeps your speed. Spring, blink through the floor on the way up, and what is left of the
+# throw carries you through the hole in the next one.
+spring 6 16 9
+
+hint 9 16 Blinking keeps your speed
+arrow 14 3 right
+
+way 13 10 blinkup
+way 3 3 blinkup
+way 26 16 blinkdown
+way 23 16
+
+[fast]
+# The best route found by `hunt`, as a recording.
+tape iAUAIAYAMIAXDYAIAYAFF6ABGIABMKAaAaAHF6AIGKAFGKAIAaAFR6AIAaAFGaAIAaAFX6AIqAGgEhiABQKACBjABQ

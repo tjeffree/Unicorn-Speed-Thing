@@ -1,0 +1,81 @@
+name Helter Skelter
+biome rainbow
+tags slope rainbow descent drop-kick wall-kick
+size 84 176
+spawn 4 9
+goal 12 160
+
+# One long slide that turns back on itself. Land where it falls away, take the wall at each turn, and
+# give it all back.
+# The first floor, down to the right.
+rock 0 9 12 14
+rock 7 5 4 1
+boost 7 6 4 3
+down26 12 16 9 rainbow
+cut 12 26 18 150
+down26 30 25 9 rainbow
+cut 30 35 18 141
+down26 48 34 9 rainbow
+cut 48 44 18 132
+
+# The second, down to the left.
+rainbow 76 49 6 11
+up26 56 59 10 rainbow
+cut 56 60 20 116
+up26 36 69 10 rainbow
+cut 36 70 20 106
+up26 18 78 9 rainbow
+cut 18 79 18 97
+
+# The third, down to the right, with a kick at the end.
+rainbow 2 84 6 11
+down26 8 84 10 rainbow
+cut 8 95 20 81
+down26 28 94 10 rainbow
+cut 28 105 20 71
+down26 48 104 5 rainbow
+cut 48 110 10 66
+up26 58 109 2 rainbow
+rainbow 62 107 2 3
+cut 58 110 6 66
+
+# The plunge, and the way out at the bottom.
+rainbow 78 138 4 38
+up45 66 150 12 rainbow
+up26 28 160 10 rainbow
+rainbow 48 150 18 26
+rock 0 160 28 16
+rock 0 0 2 176
+rock 82 0 2 176
+
+hint 6 9 Stab the wall at the turn.\nIt gives back all your speed
+arrow 80 49 left
+arrow 3 84 right
+
+prop tree_a 24 160
+prop sunflower 5 160
+prop puddle 20 160
+
+way 79 49
+way 5 84
+way 62 107
+way 79 138
+way 12 160
+
+[fast]
+# Timings found by `tune` for 240 ticks a second.
+right
+until x>=4.7 floor
+ceiling
+until x>=21.0 floor
+jump 1
+until floor
+until x>=50.3 floor
+jump 5
+wallkick left
+until x<=47.7 floor
+jump 2
+wallkick right
+until x>=35.4 floor
+jump 44
+wallkick left

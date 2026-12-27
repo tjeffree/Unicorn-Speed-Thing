@@ -1,0 +1,80 @@
+name Soft Landing
+biome deep
+tags spring slope ceiling-kick
+size 226 26
+spawn 5 19
+goal 215 19
+
+# Bowl-shaped caverns with walls too tall to jump. Springs carry you over.
+rock 0 0 226 3
+rock 0 19 26 7
+spring 20 19 10
+rock 26 15 8 11
+down26 34 15 2
+down45 38 17 2
+rock 40 19 14 7
+spring 48 19 10
+rock 54 14 8 12
+down45 62 14 5
+rock 67 19 20 7
+rock 87 20 6 6
+rock 93 19 16 7
+spring 103 19 11
+rock 109 13 10 13
+down26 119 13 3
+rock 125 16 17 10
+down45 142 16 3
+rock 145 19 81 7
+rock 183 18 1 1
+
+# Launch spots. A spring under a low roof throws you forward, not up, if you hold on.
+rock 8 15 4 1
+boost 8 16 4 3
+rock 75 15 8 1
+boost 75 16 8 3
+spring 76 19 3.3
+rock 134 12 5 2
+boost 134 14 5 2
+rock 164 15 8 1
+boost 164 16 8 3
+spring 165 19 3.3
+rock 193 15 5 2
+boost 193 17 5 2
+
+hint 13 19 Springs keep your running speed
+hint 71 19 Hold {kick} as you bounce into the roof,\nthen launch. The bounce adds speed!
+arrow 17 19 right
+arrow 208 19 right
+
+eye 58 7 1.1
+eye 114 8 1.3
+prop coral_c 98 19
+prop coral_c 222 19
+
+way 215 19
+
+[fast]
+right
+auto on
+until x>=6.8 floor
+ceiling
+until x>=73.5
+kick on
+until stuck
+kick off
+wait 1
+kick on
+wait 1
+kick off
+until x>=133.2 floor
+ceiling
+until x>=162.5
+kick on
+until stuck
+kick off
+wait 1
+kick on
+wait 1
+kick off
+until x>=192 floor
+ceiling

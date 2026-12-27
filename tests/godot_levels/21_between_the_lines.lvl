@@ -1,0 +1,98 @@
+name Between the Lines
+biome tangle
+tags blink lanes speed ceiling-kick
+size 228 26
+spawn 5 14
+goal 218 9
+
+# Three lanes. Every 26 tiles only one stays open. At launch speed that is a decision every
+# second and a half.
+rock 0 14 14 12
+wood 14 9 214 1
+wood 14 14 200 1
+wood 14 19 200 2
+
+rock 40 3 2 6
+rock 40 10 2 4
+rock 66 3 2 6
+rock 66 15 2 4
+rock 92 10 2 4
+rock 92 15 2 4
+rock 118 3 2 6
+rock 118 15 2 4
+rock 144 3 2 6
+rock 144 10 2 4
+rock 170 3 2 6
+rock 170 15 2 4
+rock 196 10 2 4
+rock 196 15 2 4
+
+sparkle 53 17.5
+sparkle 79 12.5
+sparkle 105 7.5
+sparkle 131 12.5
+sparkle 157 17.5
+sparkle 183 12.5
+
+# Launch spots: roofs that dip.
+rock 7 10 4 1
+boost 7 11 4 3
+wood 46 15 4 2
+boost 46 17 4 2
+wood 71 10 4 2
+boost 71 12 4 2
+wood 97 5 4 2
+boost 97 7 4 2
+wood 123 10 4 2
+boost 123 12 4 2
+wood 149 15 4 2
+boost 149 17 4 2
+wood 175 10 4 2
+boost 175 12 4 2
+
+hint 18 14 Three lanes, one way through.\nWatch for the next wall
+arrow 10 14 right
+
+prop vine_b 26 14
+prop knot 223 9
+
+way 34 19 blinkdown
+way 60 14 blinkup
+way 86 9 blinkup
+way 112 14 blinkdown
+way 138 19 blinkdown
+way 164 14 blinkup
+way 190 9 blinkup
+way 218 9
+
+[fast]
+right
+auto on
+until x>=5.8 floor
+ceiling
+until x>=30 floor
+blinkdown
+until x>=45 floor
+ceiling
+until x>=58 floor
+jumpblink
+until x>=70 floor
+ceiling
+until x>=82 floor
+jumpblink
+until x>=96 floor
+ceiling
+until x>=109 floor
+blinkdown
+until x>=122 floor
+ceiling
+until x>=135 floor
+blinkdown
+until x>=148 floor
+ceiling
+until x>=160 floor
+jumpblink
+until x>=174 floor
+ceiling
+until x>=186 floor
+jumpblink

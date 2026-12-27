@@ -1,0 +1,15 @@
+name Stardust
+biome dunes
+size 24 11
+spawn 3 10
+
+# The ledge is eight tiles up. From a jump, an ordinary blink reaches six and a half.
+rock 0 10 24 1
+rock 8 2 16 1
+bramble 14 10 2
+
+[fast]
+right
+until x>=8.4
+jumpblink
+wait 75

@@ -1,0 +1,38 @@
+name Tangleglow
+bpm 126
+key E dorian
+space 3 0.36 1.6
+lead lead flute marimba chip
+chords pad organ guitar
+runner marimba pluck kalimba
+bass bass buzz
+run 0 . 2 3 . 4 2 .
+run 0 2 3 . 2 4 3 .
+run 6 5 4 3 5 4 3 2
+quick 0 . 2 3 . 4 2 . 3 . 5 4 . 2 3 .
+quick 6 5 4 3 5 4 3 2
+strum x..x..x.
+strum .x.x..x.
+walk 1 1 . . . . . 5 .
+walk 2 1 . 1 . . 1 5 .
+walk 2 1 . . 8 . 1 . .
+walk 3 1 . 1 8 . 1 5 .
+walk 3 1 8 . 1 8 . 5 7
+drums 1 z:x-o-x-o-x-o-x-o- b:--x---x---x--x--
+drums 1 b:x--x--x---x-x---
+drums 2 k:x---------x----- b:--x---x---x--x-- z:x-o-x-o-x-o-x-o-
+drums 2 K:x-----x--------- r:----x-------x--- h:o-x-o-x-o-x-o-x-
+drums 3 k:x-----x---x----- s:----x-------x--o h:x-xox-xox-xox-xo b:--x---x---x--x--
+drums 3 k:x--x--x---x----- s:----x-------x--- z:xoxoxoxoxoxoxoxo H:--------------x-
+fill s:--------x-xxx-xx
+fill b:--------x-x-xx-x t:----------x---x-
+part A
+chords 1 1 7 4 1 1 7 4
+tune . . 1 3 4 - 5 - | 7 - 5 4 5 - - - | . . 4 5 7 - 8 - | 7 5 4 - 6 - - - | . . 1 3 4 - 5 - | 7 - 8 9 8 - - - | 9 - 7 - 5 - 4 5 | 4 - - - - - . .
+part B
+chords 3 3 7 7 4 4 1 1
+tune 10 - - 9 8 - 7 - | 7 - - - - - 5 - | 9 - - 8 7 - 6 - | 7 - - - - - 9 - | 8 - 7 6 8 - 7 6 | 4 - 6 - 8 - - - | 8 7 5 4 5 - 7 - | 8 - - - - - - -
+tune 10 - - 9 8 - 7 - | 7 - - - - - 5 - | 9 - - 8 7 - 6 - | 7 - - - - - 9 - | 8 - 7 6 8 - 7 6 | 4 - 6 - 8 - - - | 8 7 5 4 5 - 4 3 | 1 - - - - - - -
+part C
+chords 1 1 7 7 4 4 1 1
+tune 1 - - - - - 3 - | 5 - - - 4 - 3 - | 4 - - - - - 2 - | 7 - - - - - . . | 8 - - - - - 6 - | 4 - - - 6 - - - | 5 - - - - - - - | . . . . . . . .

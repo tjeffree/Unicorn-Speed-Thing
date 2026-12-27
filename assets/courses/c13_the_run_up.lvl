@@ -1,0 +1,89 @@
+# The goal is indoors, right under where you start, behind twelve sheets of gold paper. All it takes is a run-up: out
+# over the rooftops through the white hoops, off the last roof on to the cushion at the end of the street, and back at
+# ground level, straight through every house you went over. There is a smaller cushion on the way, for whoever dares to turn
+# back sooner.
+name The Run-Up
+biome bigtop
+tags paper rubber
+size 163 45
+spawn 8 28
+goal 4 37
+
+rock 0 37 163 8
+
+# Home. The goal is on the ground floor.
+rock 0 28 25 3
+rubber 24 29 1 2
+rock 0 31 1 6
+wood 6 23 1 5
+paper 9 31 1 6 1487
+paper 10 31 1 6 1487
+paper 11 31 1 6 1487
+paper 12 31 1 6 1487
+paper 13 31 1 6 1487
+paper 14 31 1 6 1487
+paper 15 31 1 6 1487
+paper 16 31 1 6 1487
+paper 17 31 1 6 1487
+paper 18 31 1 6 1487
+paper 19 31 1 6 1487
+paper 20 31 1 6 1487
+
+# Hoop one, over a floor, and hoop two, over a net.
+wood 17 20 1 5
+paper 17 25 1 3
+rubber 25 30 8 1
+paper 29 23 1 4
+
+# The second house. Its awning is low enough to launch from.
+rock 33 28 18 3
+rubber 33 29 1 2
+rubber 50 29 1 2
+wood 39 25 5 1
+paper 35 31 1 6 1487
+paper 48 31 1 6 1487
+
+# Hoop three, over a gap. The balloons in the street are for getting back up.
+paper 54 22 1 5
+balloon 54 33 9
+
+# The third house, with a sloping roof.
+rock 58 27 19 4
+up26 64 27 3 rock 3
+rock 70 24 7 3
+rubber 58 28 1 3
+rubber 76 25 1 6
+paper 60 31 1 6 1487
+paper 74 31 1 6 1487
+balloon 80 33 12
+
+# The fourth, with a chimney to go through.
+rock 85 24 17 4
+rubber 85 25 1 3
+rubber 101 25 1 3
+wood 93 23 1 1
+paper 93 20 1 3
+wood 93 14 1 6
+paper 87 28 1 9 1487
+paper 99 28 1 9 1487
+
+# The last house. The near edge of its roof is the smaller cushion: half a jump lands on it, a whole one clears it.
+balloon 107 33 12
+up45 115 30 2 rubber 1
+rubber 116 30 1 1
+rock 117 28 16 3
+rubber 117 29 1 2
+rubber 132 29 1 2
+paper 125 23 1 5
+paper 119 31 1 6 1487
+paper 130 31 1 6 1487
+
+# The end of the street.
+balloon 137 33 10
+rock 152 8 11 29
+up45 142 37 10 rubber
+
+hint 11 28 The goal is right under your feet,\nbehind twelve sheets of gold paper.\nTake a run-up!
+
+[fast]
+tape whMBADCAFwugCAGgBRegCMsBoAWPAaAIX6AFGKAaAaAHF6AIZaAFSKAIpQGgBRegCAGgBRegCDSgBb0BoAhBoAUXoAgBoAUXoAhBoAVFoAjWAcAFAoAIQ4AFYIAIGMAFAYAI6AKABUiACEjABQ

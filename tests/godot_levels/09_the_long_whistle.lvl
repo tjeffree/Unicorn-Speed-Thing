@@ -1,0 +1,61 @@
+name The Long Whistle
+biome dunes
+tags gap wind precision ceiling-kick
+size 212 40
+spawn 5 10
+goal 200 10
+
+# Safe: down into the canyon, along the floor, and back up.
+rock 0 10 24 30
+down45 24 10 20
+rock 44 30 14 10
+rock 61 30 12 10
+wind 69 26 10 4 right
+rock 77 31 14 9
+rock 84 30 1 1
+rock 94 30 14 10
+wind 104 26 10 4 right
+rock 112 30 14 10
+rock 118 29 1 1
+rock 129 31 12 9
+rock 144 30 12 10
+up45 156 30 20
+rock 176 10 36 30
+rock 58 31 3 9
+rock 91 31 3 9
+rock 126 31 3 9
+rock 141 31 3 9
+
+# Fast: straight across the top at launch speed, one stone at a time.
+rock 9 6 5 1
+boost 9 7 5 3
+wood 33 10 4 3
+wood 46 9 4 3
+wood 59 10 5 3
+wood 73 11 4 3
+wood 86 10 4 3
+wood 99 9 5 3
+wood 113 10 4 3
+wood 126 11 4 3
+wood 139 10 4 3
+wood 152 9 5 3
+wood 165 10 4 3
+rock 186 9 1 1
+
+hint 18 10 The canyon floor is safe.\nThe stones are quick
+arrow 21 10 right
+arrow 152 30 right
+
+prop horn_big 15 10
+prop horn_big_l 181 10
+prop ribcage 100 30
+
+way 50 30
+way 150 30
+way 200 10
+
+[fast]
+right
+auto on
+until x>=7.8 floor
+ceiling

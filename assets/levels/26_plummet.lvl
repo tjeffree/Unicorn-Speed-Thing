@@ -1,0 +1,146 @@
+name Plummet
+biome dawnspire
+tags descent drop-kick wall-kick gap
+size 196 116
+spawn 5 8
+goal 184 104
+
+# Starting post: turn round, stab it and launch.
+wood 3 3 1 5
+
+# Three shafts. The left half of each has no bottom.
+# Safe: ledges down to the floor on the right-hand side.
+# Fast: fall the whole way, catch the left wall level with the exit, and launch through it.
+rock 0 8 20 38
+rock 28 0 18 34
+wood 25 14 3 1
+wood 23 26 3 1
+
+rock 24 40 22 38
+rock 54 30 18 36
+# Lids, so the only way on is down.
+rock 46 30 8 2
+rock 72 62 8 2
+wood 51 46 3 1
+wood 49 58 3 1
+
+rock 50 72 22 38
+rock 80 62 18 36
+wood 77 78 3 1
+wood 75 90 3 1
+
+rock 76 104 26 12
+wood 105 104 14 3
+wood 122 103 14 3
+crumble 138 103 3
+wood 143 104 14 3
+bramble 146 104 2
+wood 160 104 36 5
+
+hint 11 8 Ledges on the way down, if you want them
+hint 36 40 The higher the fall, the faster the launch.\nCatch the wall beside the exit!
+arrow 17 8 right
+arrow 42 40 right
+arrow 68 72 right
+arrow 96 104 right
+
+prop column 4 8
+prop column_broken 32 40
+prop banner 58 72
+prop sun_disc 191 104
+
+way 26 14
+way 23.6 26
+way 34 40
+way 52 46
+way 49.6 58
+way 60 72
+way 78 78
+way 75.6 90
+way 90 104
+way 184 104
+
+[fast]
+# Timings found by `tune` for 240 ticks a second.
+jump 26
+auto on 2.2 8.0
+auto on 0.0 6.6
+jump 7
+auto on 0.8 7.1
+left
+wait 14
+wallkick right
+jump 32
+jump 21
+auto on 2.7 10.1
+wait 5
+wait 16
+jump 39
+wait 8
+until x>=18.8
+left
+wait 7
+until y>=27.8
+auto on 2.6 10.2
+jump 33
+jump 25
+auto on 0.4 7.0
+wallkick right
+until x>=34.2
+jump 23
+auto on 3.6 8.8
+jump 38
+stop
+jump 49
+until floor slow
+right
+jump 2
+jump 1
+until x>=46.1
+auto on 0.8 0.0
+jump 3
+left
+jump 18
+auto on 15.0 12.0
+auto on 6.6 6.6
+jump 1
+wait 18
+auto on 0.1 14.4
+stop
+wait 15
+auto on 9.1 11.1
+auto on 4.3 14.8
+until y>=52.3
+restick left
+wait 7
+auto on 2.7 12.9
+wait 10
+wait 1
+jump 65
+auto on 2.6 12.3
+jump 1
+wallkick right
+until x>=59.9
+jump 31
+stop
+wait 31
+auto on 1.3 8.7
+until floor slow
+auto on 6.0 9.9
+right
+jump 20
+jump 35
+jump 17
+auto on 5.9 8.3
+auto on 1.5 18.2
+jump 2
+auto on 0.0 1.1
+jump 3
+until x>=72.5
+left
+wait 25
+stop
+until y>=89.2
+restick left
+wallkick right
+auto on 8.6 6.7
