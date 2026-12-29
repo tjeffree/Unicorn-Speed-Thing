@@ -33,6 +33,7 @@ pub fn draw(level: &Level, spots: &[V2], routes: &[(&[V2], [u8; 3])], path: &std
                     Material::Pool => [200, 40, 70],
                     Material::Rainbow => [90, 120, 220],
                     Material::Rubber => [255, 120, 190],
+                    Material::Bedrock => [20, 110, 120],
                 };
                 fill(x as f64, y as f64, 1.0, 1.0, colour);
             }

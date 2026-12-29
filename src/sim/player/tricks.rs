@@ -11,6 +11,7 @@
 //!   and stops at the speed anybody falls at.
 
 use super::*;
+use crate::sim::maths::{acos, atan2, cos, sin};
 
 /// How long after being flung sideways speed looks after itself, and how long before touching rubber it is
 /// already safe to turn round.
@@ -99,12 +100,12 @@ pub struct Swing {
 impl Swing {
     /// Which way it is going, or would be if it were going round to the right.
     pub fn way(&self) -> V2 {
-        V2::new(self.angle.cos(), -self.angle.sin())
+        V2::new(cos(self.angle), -sin(self.angle))
     }
 
     /// What being this far up is worth, in speed squared.
     fn height(&self) -> f64 {
-        2.0 * GRAVITY * self.rope * (1.0 - self.angle.cos())
+        2.0 * GRAVITY * self.rope * (1.0 - cos(self.angle))
     }
 
     /// How much of the way up a trapeze has gone, from 0 on the way down to 1 at the end and for a moment after.
@@ -115,7 +116,7 @@ impl Swing {
         if self.angle * self.speed <= 0.0 {
             return 0.0;
         }
-        let end = (self.angle.cos() - self.speed * self.speed / (2.0 * self.pull * self.rope)).clamp(-1.0, 1.0).acos();
+        let end = acos((cos(self.angle) - self.speed * self.speed / (2.0 * self.pull * self.rope)).clamp(-1.0, 1.0));
         (self.angle.abs() / end.max(1e-9)).min(1.0)
     }
 
@@ -132,7 +133,7 @@ impl Swing {
         }
         let up = (SWING_UP * climbed).min(self.angle.abs());
         let left = (self.most * self.most - self.height()).max(0.0).sqrt();
-        V2::new(up.cos() * self.angle.signum(), -up.sin()) * left.max(self.most.min(SWING_PUSH))
+        V2::new(cos(up) * self.angle.signum(), -sin(up)) * left.max(self.most.min(SWING_PUSH))
     }
 
     /// Off again from here at the speed it has, up or down.
@@ -150,17 +151,17 @@ impl Swing {
         // Caught higher than that, it has to stop soon.
         let angle = self.angle.abs();
         let end = (angle + 15.0 * DEGREE).min(100.0 * DEGREE).max(angle + 2.0 * DEGREE).max(SWING_END);
-        self.pull = (self.speed * self.speed / (2.0 * self.rope * (self.angle.cos() - end.cos()))).max(GRAVITY);
+        self.pull = (self.speed * self.speed / (2.0 * self.rope * (cos(self.angle) - cos(end)))).max(GRAVITY);
     }
 
     /// On the way down: pulled just hard enough to be as fast as ever at the bottom, and to mend if that is slow.
     fn descend(&mut self) {
-        let pull = |fast: f64| (fast * fast - self.speed * self.speed) / (2.0 * self.rope * (1.0 - self.angle.cos())).max(1.0);
+        let pull = |fast: f64| (fast * fast - self.speed * self.speed) / (2.0 * self.rope * (1.0 - cos(self.angle))).max(1.0);
         self.pull = pull(self.most).max(pull(SWING_LEAST).min(SWING_MENDS * GRAVITY));
     }
 
     fn spot(&self) -> V2 {
-        self.at + V2::new(self.angle.sin(), self.angle.cos()) * self.rope
+        self.at + V2::new(sin(self.angle), cos(self.angle)) * self.rope
     }
 }
 
@@ -212,8 +213,8 @@ fn lean(c: &Controls) -> f64 {
 
 /// Which way an angle in degrees points: 0 is right and 90 is up.
 pub fn pointing(angle: f64) -> V2 {
-    let (up, across) = angle.to_radians().sin_cos();
-    V2::new(across, -up)
+    let angle = angle.to_radians();
+    V2::new(cos(angle), -sin(angle))
 }
 
 /// How fast to throw something for it to rise this many pixels.
@@ -340,7 +341,7 @@ impl Player {
     pub fn hook(&mut self, at: V2, gold: bool, events: &mut Vec<Event>) {
         self.end_run();
         let from = self.body.pos + HANGS_BY - at;
-        let (rope, angle) = (from.length().max(1.0), from.x.atan2(from.y));
+        let (rope, angle) = (from.length().max(1.0), atan2(from.x, from.y));
         let mut s = Swing { at, rope, angle, speed: 0.0, gold, most: 0.0, pull: GRAVITY, turned: 9.0 };
         let v = self.body.vel;
         let round = v.dot(s.way());
@@ -348,7 +349,7 @@ impl Player {
         let way = if round.abs() > v.length() * 0.05 { round.signum() } else { self.facing };
         let speed = round.abs().max(v.length() * TURNED);
         // As fast as it takes to go through the bottom at the speed of a launch.
-        let above = s.rope * (1.0 - s.angle.cos());
+        let above = s.rope * (1.0 - cos(s.angle));
         let least = (SWING_LEAST * SWING_LEAST - 2.0 * GRAVITY * above).max(0.0).sqrt();
         s.speed = way * speed.max(least).min(KICK_MAX_SPEED);
         if !gold {
@@ -369,7 +370,7 @@ impl Player {
         let dt = self.rate.dt();
         let was = s;
         let pull = if s.gold { self.mods.stat(Stat::Gravity, GRAVITY) } else { s.pull };
-        s.speed -= pull * s.angle.sin() * dt;
+        s.speed -= pull * sin(s.angle) * dt;
         s.angle += s.speed / s.rope * dt;
         s.angle -= std::f64::consts::TAU * (s.angle / std::f64::consts::TAU).round();
         s.turned += dt;
@@ -398,13 +399,13 @@ impl Player {
                 s.speed *= if rubber { -1.0 } else { -SWING_KNOCK };
             }
             let from = self.body.pos + HANGS_BY - s.at;
-            (s.angle, s.rope) = (from.x.atan2(from.y), from.length().max(1.0));
+            (s.angle, s.rope) = (atan2(from.x, from.y), from.length().max(1.0));
             if !s.gold {
                 s.sets_off();
             }
         }
         self.body.vel = s.way() * s.speed;
-        if s.speed.abs() > 60.0 && s.angle.cos() > 0.2 {
+        if s.speed.abs() > 60.0 && cos(s.angle) > 0.2 {
             self.facing = s.speed.signum();
         }
         self.stored_speed = if s.gold { s.speed.abs() } else { s.most };

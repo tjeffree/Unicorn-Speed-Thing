@@ -116,7 +116,7 @@ impl Hud {
 
     /// `trial` has the medals and best time when they matter, and `run` the gifts and the total time
     /// of a story run.
-    pub fn draw(&self, c: &mut Canvas, text: &mut Type, art: &Art, sim: &Sim, trial: Option<(&Medals, Option<u32>)>, run: Option<(&[usize], u64)>) {
+    pub fn draw(&self, c: &mut Canvas, text: &mut Type, art: &Art, sim: &Sim, trial: Option<(Option<&Medals>, Option<u32>)>, run: Option<(&[usize], u64)>) {
         let max = self.hearts.max;
         let wide = (self.hearts.width(max) + 44.0).max(380.0);
         c.panel(&art.get("ui/hud/plate"), Area::new(12.0, 12.0, wide, 148.0), 12.0, Colour::WHITE);
@@ -138,7 +138,7 @@ impl Hud {
         if let Some((medals, best)) = trial {
             let first = best.map_or("No time yet".into(), |b| format!("Best  {}", clock(b)));
             text.line(c, &first, edge, 74.0, Align::Right, style);
-            if let Some(m) = medals.next(best) {
+            if let Some((medals, m)) = medals.and_then(|k| Some((k, k.next(best)?))) {
                 text.line(c, &format!("{}  {}", m.name(), clock(medals.time(m))), edge, 104.0, Align::Right, style);
             }
         }
@@ -231,16 +231,16 @@ pub fn timing(c: &mut Canvas, play: &Play) {
 }
 
 /// The words of a finished time trial: how it compares, and what to go for next.
-pub fn verdict(ticks: u32, old: Option<u32>, medals: &Medals) -> (Option<Medal>, String) {
+pub fn verdict(ticks: u32, old: Option<u32>, medals: Option<&Medals>) -> (Option<Medal>, String) {
     let mut said = match old {
         None => "First finish!".to_string(),
         Some(o) if ticks < o => format!("New best, by {}", clock(o - ticks)),
         Some(o) => format!("Best  {}   (+{})", clock(o), clock(ticks - o)),
     };
-    if let Some(m) = medals.next(Some(ticks)) {
+    if let Some((medals, m)) = medals.and_then(|k| Some((k, k.next(Some(ticks))?))) {
         said += &format!("\n{} is {}", m.name(), clock(medals.time(m)));
     }
-    (medals.won(ticks), said)
+    (medals.and_then(|k| k.won(ticks)), said)
 }
 
 #[cfg(test)]

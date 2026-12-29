@@ -967,8 +967,8 @@ impl Player {
             self.wall_grace = 0.0;
             self.body.pos.y += 2.0;
         }
-        let through = if down { self.floor_under(space).and_then(|at| self.blink_spot(space, at, down)) } else { None };
-        let Some(to) = through.or_else(|| self.blink_spot(space, self.body.pos, down)) else { return false };
+        let through = if down { self.floor_under(space).and_then(|at| self.blink_spot(space, from, at, down)) } else { None };
+        let Some(to) = through.or_else(|| self.blink_spot(space, from, self.body.pos, down)) else { return false };
         self.body.pos = to;
         self.hop = Hop::None;
         events.push(Event::Blink { from, to, down, pose, facing: self.facing });
@@ -1001,8 +1001,9 @@ impl Player {
         m.hit.filter(|h| h.normal.y < -0.6 && safe(h.collider)).map(|_| self.body.pos + m.travel)
     }
 
-    /// The nearest floor that way from `at` with room to stand on it, a little ahead if possible.
-    fn blink_spot(&self, space: &Space, at: V2, down: bool) -> Option<V2> {
+    /// The nearest floor that way from `at` with room to stand on it, a little ahead if possible. `from` is where the
+    /// unicorn really is: there may be no bedrock anywhere between that and where it would stand.
+    fn blink_spot(&self, space: &Space, from: V2, at: V2, down: bool) -> Option<V2> {
         let sideways = self.facing * self.mods.stat(Stat::BlinkHorizontalOffset, BLINK_SIDEWAYS);
         let (dir, start, reach) = if down {
             (1.0, at + V2::new(0.0, 2.0), self.mods.stat(Stat::BlinkMaxDownDistance, BLINK_DOWN))
@@ -1019,7 +1020,7 @@ impl Player {
             }
             for dx in [sideways, 0.0] {
                 let spot = V2::new(at.x + dx, floor.point.y - BLINK_CLEARANCE);
-                if !space.blocked(&BODY.shift(spot)) {
+                if !space.blocked(&BODY.shift(spot)) && !space.bars(&BODY.shift(from), &BODY.shift(spot)) {
                     return Some(spot);
                 }
             }

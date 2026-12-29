@@ -47,6 +47,8 @@ pub struct Settings {
     pub sfx: f32,
     pub music: f32,
     pub bindings: Bindings,
+    /// Whose name goes on the levels they make.
+    pub maker: String,
 }
 
 impl Default for Settings {
@@ -63,6 +65,7 @@ impl Default for Settings {
             sfx: 1.0,
             music: 1.0,
             bindings: Bindings::default(),
+            maker: String::new(),
         }
     }
 }
@@ -230,6 +233,16 @@ impl Shelf {
         Self(base)
     }
 
+    /// A folder of its own beside the saves, made if it is not there yet.
+    pub fn folder(&self, name: &str) -> Option<PathBuf> {
+        let path = self.0.as_ref()?.join(name);
+        if let Err(e) = std::fs::create_dir_all(&path) {
+            log::warn!("nothing will be saved in {}: {e}", path.display());
+            return None;
+        }
+        Some(path)
+    }
+
     fn load<T: DeserializeOwned + Default>(&self, name: &str) -> T {
         let Some(path) = self.0.as_ref().map(|f| f.join(name)) else { return T::default() };
         let Ok(text) = std::fs::read_to_string(&path) else { return T::default() };
@@ -340,6 +353,12 @@ impl Medals {
     pub fn all(times: &str) -> Result<BTreeMap<String, Medals>, String> {
         let m: BTreeMap<String, Measured> = serde_json::from_str(times).map_err(|e| format!("times.json: {e}"))?;
         Ok(m.into_iter().map(|(k, v)| (k, Self::new(v))).collect())
+    }
+
+    /// For a level somebody has made, from the best run that came with it.
+    pub fn against(author: u32) -> Self {
+        let tenth = |share: f64| (author as f64 * share / 24.0).ceil() as u32 * 24;
+        Self([tenth(1.8), tenth(1.35), tenth(1.12), author])
     }
 
     pub fn time(&self, m: Medal) -> u32 {

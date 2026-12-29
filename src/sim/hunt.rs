@@ -11,6 +11,7 @@ use super::{Controls, Event, Outcome, PLAY_RATE, Sim, V2};
 use crate::threads::{parallel, spare};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 /// Ticks a move is held for before thinking again: a tenth of a second.
 const STRIDE: u32 = 24;
@@ -126,6 +127,35 @@ pub fn hunt(level: &Arc<Level>, mods: &Mods, launches: bool, limit: f64, width: 
 
 /// The same, and everywhere it got to on the way.
 pub fn explore(level: &Arc<Level>, mods: &Mods, launches: bool, limit: f64, width: usize) -> (Option<Found>, Vec<V2>) {
+    explore_watched(level, mods, launches, limit, width, spare(), &Watch::default())
+}
+
+/// For following a hunt from another thread, and for calling it off.
+#[derive(Debug, Default)]
+pub struct Watch {
+    /// Set this and it comes back empty-handed a moment later.
+    pub stop: AtomicBool,
+    /// About how far into the level it has looked so far, in 60ths of a second.
+    pub reached: AtomicU32,
+}
+
+impl Watch {
+    fn stopped(&self) -> bool {
+        self.stop.load(Ordering::Relaxed)
+    }
+}
+
+/// The same again on so many threads, with somebody watching. How many makes no difference to what it finds. If it is
+/// stopped there is no way to the goal, only the places it had got to.
+pub fn explore_watched(
+    level: &Arc<Level>,
+    mods: &Mods,
+    launches: bool,
+    limit: f64,
+    width: usize,
+    threads: usize,
+    watch: &Watch,
+) -> (Option<Found>, Vec<V2>) {
     let moves = moves(launches);
     let mut steps: Vec<(u32, V2, usize)> = Vec::new();
     let sim = Sim::new(level.clone(), PLAY_RATE, 5, mods.clone());
@@ -137,6 +167,7 @@ pub fn explore(level: &Arc<Level>, mods: &Mods, launches: bool, limit: f64, widt
 
     while let Some((slot, nodes)) = waiting.pop_first() {
         let now = slot * STRIDE;
+        watch.reached.store(now / PLAY_RATE.0, Ordering::Relaxed);
         if now as f64 / PLAY_RATE.0 as f64 > limit || best.is_some_and(|b| b.0 <= now) {
             break;
         }
@@ -165,8 +196,9 @@ pub fn explore(level: &Arc<Level>, mods: &Mods, launches: bool, limit: f64, widt
             chosen.extend(list.into_iter().enumerate().filter(|(i, _)| *i < fast || (i - fast).is_multiple_of(skip)).map(|(_, n)| n).take(share));
         }
 
-        let tries = parallel(&chosen, spare(), |_, n| {
-            let mut got: Vec<_> = moves.iter().enumerate().filter_map(|(k, m)| Some((n.step, k, play(n, *m, None)?))).collect();
+        let tries = parallel(&chosen, threads.max(1), |_, n| {
+            let going_on = moves.iter().enumerate().take_while(|_| !watch.stopped());
+            let mut got: Vec<_> = going_on.filter_map(|(k, m)| Some((n.step, k, play(n, *m, None)?))).collect();
             got.sort_by_key(|r| r.2.sim.ticks);
             got
         });
@@ -184,7 +216,11 @@ pub fn explore(level: &Arc<Level>, mods: &Mods, launches: bool, limit: f64, widt
                 waiting.entry((n.sim.ticks / STRIDE).max(slot + 1)).or_default().push(n);
             }
         }
+        if watch.stopped() {
+            break;
+        }
     }
+    let best = best.filter(|_| !watch.stopped());
     let found = best.map(|(ticks, mut at)| {
         let (mut path, mut how) = (vec![steps[at as usize].1], Vec::new());
         while at != 0 {
@@ -212,4 +248,60 @@ pub fn bot_path(level: &Arc<Level>, mods: &Mods, style: Style) -> Option<Found> 
         }
     });
     (sim.outcome == Outcome::Finished).then_some(Found { ticks: sim.ticks as f64 / PLAY_RATE.0 as f64, path, tape })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::assets;
+    use std::time::{Duration, Instant};
+
+    /// Over a wall, which takes a jump and a launch or a blink.
+    fn wall(high: i32) -> Arc<Level> {
+        let text = format!("size 40 24\nspawn 3 20\ngoal 30 20\nrock 0 20 40 4\nrock 16 {} 2 {high}", 20 - high);
+        Arc::new(Level::parse("99", &text).unwrap())
+    }
+
+    #[test]
+    fn watching_makes_no_difference_to_what_is_found() {
+        let level = wall(4);
+        let (found, been) = explore(&level, &Mods::default(), true, 600.0, 60);
+        let found = found.expect("there is a way over");
+        let end = found.tape.play(&level, 5, &Mods::default(), |_| ());
+        assert_eq!((end.outcome, end.ticks as f64 / PLAY_RATE.0 as f64), (Outcome::Finished, found.ticks));
+        for threads in [0, 1, 5] {
+            let watch = Watch::default();
+            let (again, there) = explore_watched(&level, &Mods::default(), true, 600.0, 60, threads, &watch);
+            let again = again.unwrap();
+            assert_eq!((again.ticks, &again.tape, &again.path), (found.ticks, &found.tape, &found.path), "{threads} threads");
+            assert_eq!(there, been);
+            let reached = watch.reached.load(Ordering::Relaxed);
+            assert!(reached > 300 && reached <= 600, "looked as far as {reached}, found one at {}", found.ticks);
+        }
+        assert!(explore_watched(&wall(20), &Mods::default(), true, 300.0, 60, 2, &Watch::default()).0.is_none(), "nobody gets over that");
+    }
+
+    /// The builder calls it off whenever the level changes, and then waits for it.
+    #[test]
+    fn a_hunt_can_be_called_off() {
+        // This takes many seconds if nobody does.
+        let level = Arc::new(Level::parse("23", &assets::text("levels/23_the_knot.lvl")).unwrap());
+        let watch = Watch::default();
+        std::thread::scope(|s| {
+            let hunt = s.spawn(|| explore_watched(&level, &Mods::default(), true, 3600.0, 400, 2, &watch));
+            while watch.reached.load(Ordering::Relaxed) < 40 {
+                assert!(!hunt.is_finished());
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            let asked = Instant::now();
+            watch.stop.store(true, Ordering::Relaxed);
+            let (found, been) = hunt.join().unwrap();
+            // It is a few hundredths of a second, unless the machine is busy with something else.
+            assert!(asked.elapsed() < Duration::from_millis(1000), "it took {:?}", asked.elapsed());
+            assert!(found.is_none() && been.len() > 100);
+        });
+        // Called off before it begins, it does not.
+        let (found, been) = explore_watched(&level, &Mods::default(), true, 3600.0, 400, 2, &watch);
+        assert!(found.is_none() && been == [level.spawn_px()]);
+    }
 }

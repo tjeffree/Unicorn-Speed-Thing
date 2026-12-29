@@ -16,8 +16,9 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use unicorn::engine::art::Art;
 use unicorn::engine::audio::Audio;
+use unicorn::engine::clipboard::Clipboard;
 use unicorn::engine::gfx::{Renderer, VSync, save_png};
-use unicorn::engine::input::{Happened, What, watch_pads};
+use unicorn::engine::input::{Happened, What, drop_file, letters, watch_pads};
 use unicorn::engine::late::Late;
 use unicorn::game::app::{App, Page};
 use unicorn::game::save::{Settings, Shelf};
@@ -25,9 +26,9 @@ use unicorn::sim::PLAY_RATE;
 use unicorn::sim::bot::Style;
 use unicorn::sim::level::two_digits;
 use winit::application::ApplicationHandler;
-use winit::event::{ElementState, MouseButton, WindowEvent};
+use winit::event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
-use winit::keyboard::PhysicalKey;
+use winit::keyboard::{ModifiersState, PhysicalKey};
 use winit::window::{Fullscreen, Window, WindowAttributes, WindowId};
 
 const HELP: &str = "\
@@ -37,14 +38,17 @@ UNICORN SPEED THING
   --windowed         start in a window, whatever the settings say
   --autoplay         let the built-in bot play the fast line
   --autoplay-safe    let it play the safe line
+  --autoplay-runner  let the level builder's unicorn play, which has to find its own way
 
 Checking:
   --bench SECONDS    play and draw as fast as possible, then print the frame rate
   --shot FILE        draw one picture without a window, and save it as a PNG
   --page NAME        what to draw: main, difficulty, levels, carnival, settings, controls, pause, story, outro,
                      complete, show-outro, show-complete. story6 is the sixth gift, and story6b once the
-                     second of the two is taken
-  --ticks N          how far into the level, the gift's clip or the outro to draw it, in 240ths of a second
+                     second of the two is taken. Also workshop, remix and builder, or builder09-race for a level and
+                     what to show of it: menu, about, share, shared, help, race, jumps, jumps-left, thing, whole,
+                     tab0 to tab4
+  --ticks N          how far into the level, the gift's clip, the outro or the builder to draw it, in 240ths of a second
   --size WxH         how big the picture or window is
 
 UNICORN_ASSETS=folder uses that folder's levels, pictures and sounds instead of the built-in ones.
@@ -74,6 +78,7 @@ impl Cli {
                 "--windowed" => cli.windowed = true,
                 "--autoplay" => cli.autoplay = Some(Style::Fast),
                 "--autoplay-safe" => cli.autoplay = Some(Style::Safe(32.0)),
+                "--autoplay-runner" => cli.autoplay = Some(Style::Runner),
                 "--bench" => cli.bench = Some(number(value()?)?),
                 "--shot" => cli.shot = Some(value()?.into()),
                 "--page" => cli.page = Some(value()?),
@@ -201,6 +206,7 @@ fn play(cli: &Cli, ready: &Receiver<Ready>, events: Receiver<Happened>, launched
     let Ok(Ready { renderer, window, art, shelf, screen, fullscreen }) = ready.recv() else { return Ok(()) };
     let mut app = App::new(art, shelf, audio, Instant::now())?;
     app.settings.fullscreen = fullscreen;
+    app.clipboard = Clipboard::System;
     cli.open(&mut app, Instant::now());
     log::info!("ready after {:?}", launched.elapsed());
     Game { app, renderer, window, events, screen, bench: cli.bench }.run();
@@ -336,7 +342,33 @@ struct Host {
     ready: Sender<Ready>,
     window: Option<Arc<Window>>,
     screen: Arc<AtomicU32>,
+    /// Shift, Ctrl and the like, and the mouse buttons that are down.
+    mods: ModifiersState,
+    buttons: Vec<MouseButton>,
     error: Option<String>,
+}
+
+/// Pixels to a notch of the wheel, for touchpads that count in those. Browsers go as far for one.
+const NOTCH: f64 = 100.0;
+
+/// How far the wheel was turned, with right and down positive. Here it is the page that moves, which goes the other way.
+fn turned(delta: MouseScrollDelta) -> What {
+    let (x, y) = match delta {
+        MouseScrollDelta::LineDelta(x, y) => (x, y),
+        MouseScrollDelta::PixelDelta(p) => ((p.x / NOTCH) as f32, (p.y / NOTCH) as f32),
+    };
+    // Adding nought makes nought of minus nought.
+    What::Wheel(0.0 - x, 0.0 - y)
+}
+
+/// What a mouse button does, if anybody has a use for it.
+fn button(b: MouseButton, down: bool) -> Option<What> {
+    match b {
+        MouseButton::Left => Some(What::Click(down)),
+        MouseButton::Right => Some(What::Right(down)),
+        MouseButton::Middle => Some(What::Middle(down)),
+        _ => None,
+    }
 }
 
 /// Shows the exe's own icon on the title bar and the taskbar.
@@ -398,6 +430,29 @@ impl Host {
     fn tell(&self, what: What) {
         let _ = self.to_game.send(Happened { at: Instant::now(), what });
     }
+
+    /// `made_up` is for keys that were already down when the window got the keyboard back, which nobody typed here.
+    fn key(&self, event: &KeyEvent, made_up: bool) {
+        let down = event.state == ElementState::Pressed;
+        if let PhysicalKey::Code(k) = event.physical_key {
+            self.tell(if event.repeat { What::Again(k) } else { What::Key(k, down) });
+        }
+        // With Ctrl or the Windows key it is a command. AltGr, which looks like Ctrl and Alt, does not count as either.
+        let command = self.mods.control_key() || self.mods.super_key();
+        if let Some(text) = event.text.as_ref().filter(|_| down && !made_up && !command) {
+            letters(text).for_each(|c| self.tell(What::Char(c)));
+        }
+    }
+
+    /// Windows tells us of a button let go outside the window as long as it was pressed inside. But not if another window
+    /// has come to the front meanwhile, so then it is let go of here.
+    fn let_go(&mut self) {
+        for b in std::mem::take(&mut self.buttons) {
+            if let Some(what) = button(b, false) {
+                self.tell(what);
+            }
+        }
+    }
 }
 
 impl ApplicationHandler for Host {
@@ -419,16 +474,30 @@ impl ApplicationHandler for Host {
             self.look_at_screen();
         }
         match event {
-            WindowEvent::KeyboardInput { event, .. } if !event.repeat => {
-                if let PhysicalKey::Code(k) = event.physical_key {
-                    self.tell(What::Key(k, event.state == ElementState::Pressed));
+            WindowEvent::KeyboardInput { event, is_synthetic, .. } => self.key(&event, is_synthetic),
+            WindowEvent::ModifiersChanged(m) => self.mods = m.state(),
+            WindowEvent::CursorMoved { position, .. } => self.tell(What::Mouse(position.x as f32, position.y as f32)),
+            WindowEvent::MouseInput { state, button: b, .. } => {
+                let down = state == ElementState::Pressed;
+                self.buttons.retain(|held| *held != b);
+                if down {
+                    self.buttons.push(b);
+                }
+                if let Some(what) = button(b, down) {
+                    self.tell(what);
                 }
             }
-            WindowEvent::CursorMoved { position, .. } => self.tell(What::Mouse(position.x as f32, position.y as f32)),
-            WindowEvent::MouseInput { state, button: MouseButton::Left, .. } => {
-                self.tell(What::Click(state == ElementState::Pressed));
+            WindowEvent::MouseWheel { delta, .. } => self.tell(turned(delta)),
+            WindowEvent::DroppedFile(path) => {
+                drop_file(path);
+                self.tell(What::Dropped);
             }
-            WindowEvent::Focused(f) => self.tell(What::Focus(f)),
+            WindowEvent::Focused(f) => {
+                if !f {
+                    self.let_go();
+                }
+                self.tell(What::Focus(f));
+            }
             WindowEvent::Resized(s) => self.tell(What::Resize(s.width, s.height)),
             WindowEvent::CloseRequested => self.tell(What::Close),
             _ => {}
@@ -453,8 +522,8 @@ fn take_picture(cli: &Cli, path: &std::path::Path) -> Result<(), String> {
         renderer_scenery(&mut app, &mut renderer);
     }
     app.show(cli.page.as_deref().unwrap_or(""), now)?;
-    let moves = matches!(app.page, Page::Outro | Page::Story);
-    for _ in 0..if moves { cli.ticks } else { 1 } {
+    let moves = matches!(app.page, Page::Outro | Page::Story | Page::Builder);
+    for _ in 0..if moves { cli.ticks.max(1) } else { 1 } {
         now += Duration::from_micros(if moves { 4167 } else { 0 });
         app.update(now, std::iter::empty(), renderer.area());
     }
@@ -501,7 +570,7 @@ fn run() -> Result<(), String> {
             end
         })
         .map_err(|e| e.to_string())?;
-    let mut host = Host { cli, art: Some(art), to_game, ready, window: None, screen: Arc::default(), error: None };
+    let mut host = Host { cli, art: Some(art), to_game, ready, window: None, screen: Arc::default(), mods: ModifiersState::empty(), buttons: Vec::new(), error: None };
     el.run_app(&mut host).map_err(|e| e.to_string())?;
     if let Some(e) = host.error {
         return Err(e);
@@ -581,6 +650,15 @@ mod tests {
         for bad in ["--level", "--size 9", "--size 0x0", "--nope", "--bench soon"] {
             assert!(parse(bad).is_err(), "{bad}");
         }
+    }
+
+    /// A notch towards you is one down, however the wheel counts.
+    #[test]
+    fn wheels_and_touchpads_count_alike() {
+        let pixels = |x: f64, y: f64| MouseScrollDelta::PixelDelta((x, y).into());
+        assert_eq!(turned(MouseScrollDelta::LineDelta(0.0, -1.0)), What::Wheel(0.0, 1.0));
+        assert_eq!(turned(MouseScrollDelta::LineDelta(-2.0, 0.5)), What::Wheel(2.0, -0.5));
+        assert_eq!(turned(pixels(NOTCH, -NOTCH / 4.0)), What::Wheel(-1.0, 0.25));
     }
 
     /// It settles just short of the wait, and is soon back there after a hitch, whatever the screen.

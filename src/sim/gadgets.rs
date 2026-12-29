@@ -207,6 +207,18 @@ fn within(at: V2, radius: f64, r: &Rect) -> bool {
     at.clamp(r.min, r.max).distance_squared(at) < radius * radius
 }
 
+/// Goes through the gadgets of a new version of a level, and gives `keep` each that was in the old one just the same,
+/// along with how it was. They come in much the same order, so each is looked for from where the last was found.
+fn unchanged<T>(new: &mut [T], old: &[T], same: impl Fn(&T, &T) -> bool, mut keep: impl FnMut(&mut T, &T)) {
+    let mut from = 0;
+    for n in new {
+        if let Some(i) = (from..old.len()).chain(0..from).find(|i| same(n, &old[*i])) {
+            keep(n, &old[i]);
+            from = i + 1;
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Gadgets {
     pub anemones: Vec<Anemone>,
@@ -362,6 +374,46 @@ impl Gadgets {
             tick: 0,
         };
         (g, solids)
+    }
+
+    /// Goes on from another version of the level, for the builder, where it changes under a run. Every gadget that was in
+    /// it with exactly the same numbers stays as it is. One that is new, or has been moved or changed, starts afresh.
+    /// Where a shard ends its fall goes by the new floor.
+    pub fn carry_on(&mut self, solids: &mut [Solid], old: &Self, old_solids: &[Solid]) {
+        self.tick = old.tick;
+        let mut stay = |new: usize, was: usize| solids[new].on = old_solids[was].on;
+        unchanged(&mut self.anemones, &old.anemones, |a, b| (a.at, a.tiles, a.offset) == (b.at, b.tiles, b.offset), |n, o| {
+            n.frame = o.frame;
+            stay(n.solid, o.solid);
+        });
+        unchanged(&mut self.crumbles, &old.crumbles, |a, b| (a.at, a.tiles) == (b.at, b.tiles), |n, o| {
+            *n = Crumble { solid: n.solid, ..o.clone() };
+            stay(n.solid, o.solid);
+        });
+        unchanged(&mut self.papers, &old.papers, |a, b| (a.rect, a.speed) == (b.rect, b.speed), |n, o| {
+            *n = Paper { solid: n.solid, ..o.clone() };
+            stay(n.solid, o.solid);
+        });
+        // With no bell left nothing would ever count down, and the chimes would stay for good.
+        if !self.bells.is_empty() {
+            self.ringing = old.ringing;
+            unchanged(&mut self.bells, &old.bells, |a, b| a.at == b.at, |n, o| *n = o.clone());
+            unchanged(&mut self.chimes, &old.chimes, |a, b| (a.at, a.tiles) == (b.at, b.tiles), |n, o| {
+                n.there = o.there;
+                stay(n.solid, o.solid);
+            });
+        }
+        unchanged(&mut self.shards, &old.shards, |a, b| (a.at, a.ahead) == (b.at, b.ahead), |n, o| {
+            *n = Shard { floor_below: n.floor_below, ..o.clone() };
+        });
+        let same_wind = |a: &Wind, b: &Wind| (a.blow, a.strength) == (b.blow, b.strength);
+        unchanged(&mut self.winds, &old.winds, |a, b| a.1 == b.1 && same_wind(&a.0, &b.0), |n, o| n.2 = o.2);
+        unchanged(&mut self.springs, &old.springs, |a, b| (a.at, a.height) == (b.at, b.height), |n, o| *n = o.clone());
+        unchanged(&mut self.sparkles, &old.sparkles, |a, b| a.at == b.at, |n, o| *n = o.clone());
+        unchanged(&mut self.boosts, &old.boosts, |a, b| a.at == b.at, |n, o| *n = o.clone());
+        unchanged(&mut self.lanterns, &old.lanterns, |a, b| (a.at, a.ring, a.gold) == (b.at, b.ring, b.gold), |n, o| *n = o.clone());
+        unchanged(&mut self.cannons, &old.cannons, |a, b| a.what == b.what, |n, o| *n = o.clone());
+        unchanged(&mut self.balloons, &old.balloons, |a, b| (a.at, a.up) == (b.at, b.up), |n, o| *n = o.clone());
     }
 
     /// Ticks of the original 60 a second until the chimes fall silent.

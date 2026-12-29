@@ -3,6 +3,7 @@
 
 use super::app::{Do, Page, TRIAL_HP};
 use super::biome::{self, BIOMES, STORY};
+use super::build::plan::is_own;
 use super::menu::{BUTTON_HEIGHT, PALE, Pen};
 use super::pages::{Sheet, backdrop_of};
 use super::save::{Medal, Medals, Records, Runs, clock, long_clock};
@@ -81,6 +82,11 @@ pub fn label(id: &str) -> String {
         act if act >= FINALE => ACTS[FINALE].0.into(),
         act => format!("{}.{}", ACTS[act].0, n % ACT + 1),
     }
+}
+
+/// A level's name with its number before it, if it has one. Those that players make have none.
+pub fn title(level: &Level) -> String {
+    if is_own(&level.id) { level.name.clone() } else { format!("{}   {}", label(&level.id), level.name) }
 }
 
 /// Everything on the page.

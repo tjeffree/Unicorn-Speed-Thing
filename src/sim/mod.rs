@@ -10,22 +10,40 @@ pub mod finish;
 pub mod gadgets;
 pub mod hunt;
 pub mod level;
+pub mod maths;
 pub mod mods;
 pub mod player;
+pub mod practice;
 pub mod review;
+pub mod runner;
 pub mod tape;
 
-use collide::{Rect, Solid, Space};
+use collide::{Collider, Rect, Solid, Space};
 use gadgets::Gadgets;
 use level::{Level, TILE};
 use mods::Mods;
-use player::{Player, Pose, Rate};
+use player::{Hold, Loaded, Player, Pose, Rate};
 use std::sync::Arc;
 
 pub type V2 = glam::DVec2;
 
-/// Goes up whenever the rules change in a way that could make a recorded run come out differently.
-pub const RULES: u32 = 7;
+/// The version of the rules. It goes up whenever they change in a way that could make a recorded run come out differently.
+///
+/// The game's own levels always go by the newest. A level that a player has made goes by the ones it was made with, for
+/// ever: it was tried and finished with those, and the run that proves it only comes out right by them. Every level says
+/// which in [`Level::rules`], and wherever something moves the level is at hand. So nothing in here is ever simply
+/// changed. The old way stays, beside the new one:
+///
+/// ```text
+/// let jump = if level.rules >= 9 { -660.0 } else { -650.0 };
+/// ```
+///
+/// Then this goes up, and `tests/made_with.rs`, which has runs from every version, says whether they all still hold.
+pub const RULES: u32 = 8;
+/// The oldest there are levels of. It never goes up.
+pub const FIRST_RULES: u32 = 8;
+/// Hearts on a level that a player has made. It is a rule like any other: a run may have been hurt four times.
+pub const HEARTS: i32 = 5;
 
 /// The rate the game is played at: 240 ticks a second.
 pub const PLAY_RATE: Rate = Rate(4);
@@ -146,6 +164,37 @@ impl Sim {
         let (gx, gy) = (sim.level.goal.0 as f64 * TILE - 32.0, sim.level.goal.1 as f64 * TILE - 128.0);
         sim.goal = Rect::new(gx + 3.0, gy + 16.0, 122.0, 96.0);
         sim
+    }
+
+    /// Puts another version of the level under an attempt that is under way, for the builder. The unicorn stays where it is
+    /// and goes on as it was, and so does every gadget that is the same in both. If it is now inside something, the rules
+    /// push it out or let it fall. What was pressed so far no longer leads here, so a recording of this attempt is worth
+    /// nothing.
+    pub fn refit(&mut self, level: Arc<Level>) {
+        let (mut gadgets, mut solids) = Gadgets::new(&level, self.rate);
+        gadgets.carry_on(&mut solids, &self.gadgets, &self.solids);
+        let p = &mut self.player;
+        // It hangs on for as long as there is something to hang from. Whatever has hold of it has caught it already, even
+        // if it has just been changed.
+        match p.hold {
+            Hold::Swing(s) => match gadgets.lanterns.iter_mut().find(|l| l.at == s.at) {
+                Some(l) => l.waiting = false,
+                None => p.hold = Hold::Free,
+            },
+            Hold::Barrel(b) => match gadgets.cannons.iter_mut().find(|k| k.what.at == b.at) {
+                Some(k) => {
+                    k.waiting = false;
+                    p.hold = Hold::Barrel(Loaded { since: b.since, ..k.what });
+                }
+                None => p.hold = Hold::Free,
+            },
+            Hold::Free | Hold::Ceiling | Hold::Wall => {}
+        }
+        // These are numbers of gadgets and solids that may be others now.
+        p.body.touched.retain(|h| matches!(h.collider, Collider::Tile(..)));
+        self.events.clear();
+        self.goal = finish::goal(&level);
+        (self.level, self.gadgets, self.solids) = (level, gadgets, solids);
     }
 
     /// Puts the hooves on the ground. Levels start the unicorn a hair above it, and it would spend its

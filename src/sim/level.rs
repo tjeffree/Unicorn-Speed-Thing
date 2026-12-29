@@ -3,10 +3,12 @@
 //! Coordinates in `.lvl` files are tiles (64 px). A "floor row" y means the surface you stand on is
 //! the top edge of row y. See `docs/LEVELS.md` for the commands.
 
-use super::V2;
+use super::{FIRST_RULES, RULES, V2};
 use super::collide::{Poly, Rect};
 
 pub const TILE: f64 = 64.0;
+/// No number in a level is bigger than this, either way.
+const FARTHEST: f64 = 10_000.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Material {
@@ -17,6 +19,8 @@ pub enum Material {
     Rainbow,
     /// Throws back whatever runs into it. The horn does not stick to it.
     Rubber,
+    /// Rock in every way but one: nobody can blink through it.
+    Bedrock,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -117,6 +121,14 @@ impl Paper {
     }
 }
 
+/// How the plants of a level made in the builder are scattered: which way they fell, and how thick they stand, 1 being
+/// as usual.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Scatter {
+    pub seed: u32,
+    pub lush: f64,
+}
+
 /// How a waypoint wants to be reached. Only the test bots use these.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum How {
@@ -171,6 +183,14 @@ pub struct Level {
     pub balloons: Vec<(f64, f64, f64)>,
     pub cannons: Vec<Cannon>,
     pub papers: Vec<Paper>,
+    /// Who made it, if it says.
+    pub by: String,
+    /// How its plants are scattered. The game's own levels do not say, and theirs stay where they have always been.
+    pub scatter: Option<Scatter>,
+    /// The version of the rules it is played by: see [`super::RULES`].
+    pub rules: u32,
+    /// That somebody has finished it: in how many ticks, and the id the level had then. The run itself is the fast line.
+    pub finished: Option<(u32, String)>,
     /// A number that changes if anything about the level does, so old recordings can be told apart.
     pub mark: u64,
 }
@@ -252,14 +272,14 @@ pub fn two_digits(id: &str) -> String {
 
 impl Level {
     pub fn parse(id: &str, text: &str) -> Result<Self, String> {
-        let mut level = Level { id: id.into(), mark: 0xcbf2_9ce4_8422_2325, ..Default::default() };
+        let mut level = Level { id: id.into(), rules: RULES, mark: 0xcbf2_9ce4_8422_2325, ..Default::default() };
         let mut fast = false;
         for (n, raw) in text.lines().enumerate() {
             let line = raw.split('#').next().unwrap_or("").trim();
             if line.is_empty() {
                 continue;
             }
-            if !fast && !line.starts_with("hint") && !line.starts_with("way") {
+            if !fast && !["hint", "way", "finished"].iter().any(|w| line.starts_with(w)) {
                 // FNV-1a.
                 level.mark = line.bytes().chain([10]).fold(level.mark, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3));
             }
@@ -281,12 +301,32 @@ impl Level {
     fn command(&mut self, op: &str, rest: &str) -> Result<(), String> {
         let a: Vec<&str> = rest.split_whitespace().collect();
         let text = |i: usize| a.get(i).copied().ok_or_else(|| "something is missing".to_string());
-        let int = |i: usize| text(i)?.parse::<i32>().map_err(|e| e.to_string());
-        let num = |i: usize| text(i)?.parse::<f64>().map_err(|e| e.to_string());
+        // Levels are passed around, so nothing in one may be so big that it takes for ever, nor be no number at all.
+        let sensible = |v: f64| if v.abs() <= FARTHEST { Ok(()) } else { Err("that number is not sensible".to_string()) };
+        let int = |i: usize| text(i)?.parse::<i32>().map_err(|e| e.to_string()).and_then(|v| sensible(v as f64).map(|()| v));
+        let num = |i: usize| text(i)?.parse::<f64>().map_err(|e| e.to_string()).and_then(|v| sensible(v).map(|()| v));
         let num_or = |i: usize, d: f64| if a.len() > i { num(i) } else { Ok(d) };
         match op {
             "name" => self.name = rest.into(),
             "biome" => self.biome = rest.into(),
+            "by" => self.by = rest.into(),
+            "finished" => {
+                let whole = |i: usize| text(i)?.parse::<u32>().map_err(|e| e.to_string());
+                self.finished = Some((whole(0)?, text(1)?.chars().take(40).collect()));
+            }
+            "rules" => {
+                self.rules = text(0)?.parse().map_err(|_| "a version is a whole number")?;
+                if self.rules > RULES {
+                    return Err("it was made with a newer version of the game".into());
+                }
+                if self.rules < FIRST_RULES {
+                    return Err("there are no levels that old".into());
+                }
+            }
+            "scatter" => {
+                let seed = text(0)?.parse().map_err(|_| "a seed is a whole number")?;
+                self.scatter = Some(Scatter { seed, lush: num_or(1, 1.0)?.clamp(0.0, 4.0) });
+            }
             "tags" => self.tags = a.iter().map(|s| s.to_string()).collect(),
             "size" => {
                 (self.w, self.h) = (int(0)?, int(1)?);
@@ -302,6 +342,7 @@ impl Level {
             "pool" => self.fill(int(0)?, int(1)?, int(2)?, int(3)?, Material::Pool)?,
             "rainbow" => self.fill(int(0)?, int(1)?, int(2)?, int(3)?, Material::Rainbow)?,
             "rubber" => self.fill(int(0)?, int(1)?, int(2)?, int(3)?, Material::Rubber)?,
+            "bedrock" => self.fill(int(0)?, int(1)?, int(2)?, int(3)?, Material::Bedrock)?,
             "cut" => self.cut(int(0)?, int(1)?, int(2)?, int(3)?),
             "up26" | "down26" | "up45" | "down45" => {
                 let material = match a.get(3).copied() {
@@ -309,11 +350,31 @@ impl Level {
                     Some("wood") => Material::Wood,
                     Some("rainbow") => Material::Rainbow,
                     Some("rubber") => Material::Rubber,
-                    Some(_) => return Err("slopes are rock, wood, rainbow or rubber".into()),
+                    Some("bedrock") => Material::Bedrock,
+                    Some(_) => return Err("slopes are rock, wood, rainbow, rubber or bedrock".into()),
                 };
                 // Solid all the way down, unless it says how thick.
                 let thick = if a.len() > 4 { int(4)? } else { self.h };
                 self.slope(op, int(0)?, int(1)?, int(2)?, material, thick)?;
+            }
+            // One half of a gentle slope by itself, with nothing under it.
+            "half" => {
+                let slope = match text(2)? {
+                    "up26a" => Slope::Up26A,
+                    "up26b" => Slope::Up26B,
+                    "down26a" => Slope::Down26A,
+                    "down26b" => Slope::Down26B,
+                    _ => return Err("halves are up26a, up26b, down26a and down26b".into()),
+                };
+                let material = match text(3)? {
+                    "rock" => Material::Rock,
+                    "wood" => Material::Wood,
+                    "rainbow" => Material::Rainbow,
+                    "rubber" => Material::Rubber,
+                    "bedrock" => Material::Bedrock,
+                    _ => return Err("slopes are rock, wood, rainbow, rubber or bedrock".into()),
+                };
+                self.put(int(0)?, int(1)?, Cell { material, slope: Some(slope) })?;
             }
             "bramble" => self.brambles.push((int(0)?, int(1)?, int(2)?)),
             "hint" => {
@@ -395,8 +456,8 @@ impl Level {
     }
 
     pub fn cut(&mut self, x: i32, y: i32, w: i32, h: i32) {
-        for j in y..y + h {
-            for i in x..x + w {
+        for j in y.max(0)..(y + h).min(self.h) {
+            for i in x.max(0)..(x + w).min(self.w) {
                 if let Some(k) = self.index(i, j) {
                     self.cells[k] = None;
                 }
@@ -474,6 +535,11 @@ impl Level {
         V2::new(self.spawn.0 as f64 * TILE + 10.0, self.spawn.1 as f64 * TILE - 1.0)
     }
 
+    /// The same level, begun from somewhere else.
+    pub fn begun_at(&self, spawn: (i32, i32)) -> Self {
+        Self { spawn, ..self.clone() }
+    }
+
     /// Falling below this height ends the attempt.
     pub fn kill_y(&self) -> f64 {
         self.h as f64 * TILE + 160.0
@@ -505,6 +571,12 @@ impl Level {
     /// Rubber has edges of its own, and so has the ground it stands on.
     fn is_rubber(&self, x: i32, y: i32) -> bool {
         self.cell(x.clamp(0, self.w - 1), y.clamp(0, self.h - 1)).is_some_and(|c| c.material == Material::Rubber)
+    }
+
+    /// Whether nobody can blink through this tile. Over the top of the level it goes by the top row, as [`Self::profile`]
+    /// does.
+    pub fn is_bedrock(&self, x: i32, y: i32) -> bool {
+        self.cell(x, y.max(0)).is_some_and(|c| c.material == Material::Bedrock)
     }
 
     /// The slope that stands on this tile and is drawn as one with it.

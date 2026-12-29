@@ -1,10 +1,10 @@
 //! The seven biomes and the two places of the carnival: names, colours, weather, and which plants grow where.
 
+use crate::chance;
 use crate::engine::art::Art;
 use crate::engine::canvas::Colour;
-use crate::sim::level::Level;
+use crate::sim::level::{Level, Scatter};
 use sha2::{Digest, Sha512};
-use std::collections::HashSet;
 
 /// Specks drifting through the air.
 pub struct Air {
@@ -427,15 +427,73 @@ impl PythonRandom {
     }
 
     fn pick(&mut self, from: &'static [Growth]) -> Growth {
-        let mark = self.random() * from.iter().map(|g| g.1).sum::<f64>();
-        let mut sum = 0.0;
-        for g in from {
-            sum += g.1;
-            if mark < sum {
-                return *g;
+        pick(from, self.random())
+    }
+}
+
+/// One of these, the common ones more often. `at` is from 0 to 1.
+fn pick(from: &'static [Growth], at: f64) -> Growth {
+    let mark = at * from.iter().map(|g| g.1).sum::<f64>();
+    let mut sum = 0.0;
+    for g in from {
+        sum += g.1;
+        if mark < sum {
+            return *g;
+        }
+    }
+    from[from.len() - 1]
+}
+
+/// Free tiles a tree needs over its foot, and any other plant.
+const TREE_ROOM: i32 = 6;
+const PLANT_ROOM: i32 = 2;
+
+/// The tiles that are spoken for.
+struct Busy {
+    w: i32,
+    tiles: Vec<bool>,
+}
+
+impl Busy {
+    /// Everything the player needs to read, with some room round it.
+    fn of(level: &Level) -> Self {
+        let mut busy = Self { w: level.w, tiles: vec![false; (level.w * level.h) as usize] };
+        busy.block(level.spawn.0, level.spawn.1, 2);
+        busy.block(level.goal.0, level.goal.1, 4);
+        for (x, y, _) in level.hints.iter().chain(&level.arrows) {
+            busy.block(*x, *y, 1);
+        }
+        let rows = level.brambles.iter().copied();
+        let rows = rows.chain(level.anemones.iter().map(|a| (a.0, a.1, a.2)));
+        for (x, y, n) in rows.chain(level.springs.iter().map(|s| (s.0, s.1, 1))) {
+            busy.take(x - 1, x + n, y);
+        }
+        for p in &level.props {
+            busy.block(p.x as i32, p.y, 2);
+        }
+        // Nothing may be taken for a cannon, or hide one.
+        for c in &level.cannons {
+            (0..4).for_each(|down| busy.block(c.x, c.y + down, 3));
+        }
+        busy
+    }
+
+    /// From one column to another, both included. What sticks out of the level does not matter.
+    fn take(&mut self, from: i32, to: i32, y: i32) {
+        for x in from.max(0)..=to.min(self.w - 1) {
+            if let Some(t) = usize::try_from(y * self.w + x).ok().and_then(|i| self.tiles.get_mut(i)) {
+                *t = true;
             }
         }
-        from[from.len() - 1]
+    }
+
+    fn block(&mut self, x: i32, y: i32, r: i32) {
+        self.take(x - r, x + r, y);
+    }
+
+    /// Only for tiles of the level.
+    fn has(&self, x: i32, y: i32) -> bool {
+        self.tiles[(y * self.w + x) as usize]
     }
 }
 
@@ -443,34 +501,7 @@ impl PythonRandom {
 /// scattered over open floors, clear of anything the player needs to read.
 pub fn decorate(level: &Level, art: &Art) -> Vec<Decoration> {
     let biome = &BIOMES[of(level)];
-    let mut rng = PythonRandom::new(&format!("decor-{}", level.id));
-    let mut busy: HashSet<(i32, i32)> = HashSet::new();
-    let block = |busy: &mut HashSet<(i32, i32)>, x: i32, y: i32, r: i32| busy.extend((x - r..=x + r).map(|i| (i, y)));
-
-    block(&mut busy, level.spawn.0, level.spawn.1, 2);
-    block(&mut busy, level.goal.0, level.goal.1, 4);
-    for (x, y, _) in level.hints.iter().chain(&level.arrows) {
-        block(&mut busy, *x, *y, 1);
-    }
-    let rows = level.brambles.iter().copied();
-    let rows = rows.chain(level.anemones.iter().map(|a| (a.0, a.1, a.2)));
-    for (x, y, n) in rows.chain(level.springs.iter().map(|s| (s.0, s.1, 1))) {
-        busy.extend((x - 1..=x + n).map(|i| (i, y)));
-    }
-    for p in &level.props {
-        block(&mut busy, p.x as i32, p.y, 2);
-    }
-    // Nothing may be taken for a cannon, or hide one.
-    for c in &level.cannons {
-        (0..4).for_each(|down| block(&mut busy, c.x, c.y + down, 3));
-    }
-
-    let floors: Vec<(i32, i32)> =
-        (0..level.w).flat_map(|x| (0..level.h).map(move |y| (x, y))).filter(|(x, y)| level.is_floor(*x, *y)).collect();
-    let clear = |busy: &HashSet<(i32, i32)>, x: i32, y: i32, r: i32| {
-        (x - r..=x + r).all(|i| level.is_floor(i, y) && !busy.contains(&(i, y)))
-    };
-
+    let busy = Busy::of(level);
     // Trees first, so small plants draw in front.
     let (mut back, mut front) = (Vec::new(), Vec::new());
     let picture = |name: &str| art.find(&format!("biomes/{}/props/{name}", biome.key));
@@ -479,37 +510,160 @@ pub fn decorate(level: &Level, art: &Art) -> Vec<Decoration> {
         let d = Decoration { name: p.name.clone(), x: p.x, y: p.y as f64, flip: p.flip };
         if tall { back.push(d) } else { front.push(d) }
     }
+    let (trees, plants) = match level.scatter {
+        Some(s) => sow(level, biome, &busy, s),
+        None => as_ever(level, biome, busy),
+    };
+    back.extend(trees);
+    back.extend(front);
+    back.extend(plants);
+    back
+}
+
+/// The trees and the other plants of one of the game's own levels, exactly where the original put them. It rolls the dice
+/// from left to right, so a change to a level moves every plant after it.
+fn as_ever(level: &Level, biome: &Biome, mut busy: Busy) -> (Vec<Decoration>, Vec<Decoration>) {
+    let mut rng = PythonRandom::new(&format!("decor-{}", level.id));
+    let floors: Vec<(i32, i32)> =
+        (0..level.w).flat_map(|x| (0..level.h).map(move |y| (x, y))).filter(|(x, y)| level.is_floor(*x, *y)).collect();
+    let clear = |busy: &Busy, x: i32, y: i32, r: i32| (x - r..=x + r).all(|i| level.is_floor(i, y) && !busy.has(i, y));
+    let (mut trees, mut plants) = (Vec::new(), Vec::new());
     for (x, y) in &floors {
-        if rng.random() < 0.16 && level.headroom(*x, *y) >= 6 {
+        if rng.random() < 0.16 && level.headroom(*x, *y) >= TREE_ROOM {
             let (name, _, r) = rng.pick(biome.trees);
             if clear(&busy, *x, *y, r) {
-                // Never mirrored: light comes from the left.
-                back.push(Decoration { name: name.into(), x: *x as f64 + 0.5, y: *y as f64, flip: false });
-                block(&mut busy, *x, *y, r);
+                trees.push(tree(name, *x, *y));
+                busy.block(*x, *y, r);
             }
         }
     }
     for (x, y) in &floors {
-        if busy.contains(&(*x, *y)) || rng.random() > 0.42 {
+        if busy.has(*x, *y) || rng.random() > 0.42 {
             continue;
         }
         let (name, _, r) = rng.pick(biome.ground);
-        if level.headroom(*x, *y) >= 2 && clear(&busy, *x, *y, r) {
+        if level.headroom(*x, *y) >= PLANT_ROOM && clear(&busy, *x, *y, r) {
             let turned = rng.random() < 0.5;
-            let flip = turned && ["tuft", "flower", "bush", "bulb"].iter().any(|k| name.starts_with(k));
-            let at = *x as f64 + 0.35 + (0.65 - 0.35) * rng.random();
-            front.push(Decoration { name: name.into(), x: at, y: *y as f64, flip });
-            block(&mut busy, *x, *y, r);
+            plants.push(plant(name, *x, *y, turned, rng.random()));
+            busy.block(*x, *y, r);
         }
     }
-    back.extend(front);
-    back
+    (trees, plants)
+}
+
+/// Never mirrored: light comes from the left.
+fn tree(name: &str, x: i32, y: i32) -> Decoration {
+    Decoration { name: name.into(), x: x as f64 + 0.5, y: y as f64, flip: false }
+}
+
+/// Any plant but a tree, somewhere in the middle of its tile: `at` is from 0 to 1.
+fn plant(name: &str, x: i32, y: i32, turned: bool, at: f64) -> Decoration {
+    let flip = turned && ["tuft", "flower", "bush", "bulb"].iter().any(|k| name.starts_with(k));
+    Decoration { name: name.into(), x: x as f64 + 0.35 + (0.65 - 0.35) * at, y: y as f64, flip }
+}
+
+/// The share of floor tiles where a tree would like to grow, and any other plant, in a level as lush as usual. Many of
+/// them get in each other's way. These leave the story's levels with about as many of each as they have always had.
+const TREES: f32 = 0.26;
+const PLANTS: f32 = 0.41;
+/// The thicker they stand the more get in each other's way, so twice as many plants take more than twice the seeds.
+const CROWDING: f32 = 1.3;
+/// The most free tiles that anything needs either side.
+const WIDEST: i32 = 2;
+/// How often those that found no place look again, now that some have grown and others have given up. Each time carries what
+/// happens in one place a little further along its row: with two, to somebody 14 tiles away at the very most.
+const LOOKS: usize = 2;
+
+/// Something that would like to grow.
+struct Seed {
+    x: i32,
+    growth: Growth,
+    tree: bool,
+    /// How many seeds there have to be, 1 being as usual, for this one to be among them. Whoever has the least comes first, so
+    /// a lusher level has everything that a barer one has, in the same places, and more.
+    needs: f32,
+    fate: Fate,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Fate {
+    Open,
+    Grows,
+    GivesUp,
+}
+
+impl Seed {
+    fn before(&self, o: &Self) -> bool {
+        (self.needs, self.x, self.tree) < (o.needs, o.x, o.tree)
+    }
+}
+
+/// Everything in a row that wants some of the same tiles as the nth, whatever becomes of it.
+fn rivals(row: &[Seed], n: usize) -> impl Iterator<Item = &Seed> {
+    let s = &row[n];
+    let near = |o: &&Seed| (o.x - s.x).abs() <= 2 * WIDEST;
+    let (left, right) = (row[..n].iter().rev().take_while(near), row[n + 1..].iter().take_while(near));
+    left.chain(right).filter(|o| (o.x - s.x).abs() <= s.growth.2 + o.growth.2)
+}
+
+/// Decides who grows. That is whoever comes before all of its rivals, and they have to give up.
+fn settle(row: &mut [Seed]) {
+    for _ in 0..LOOKS {
+        for n in 0..row.len() {
+            if row[n].fate == Fate::Open && !rivals(row, n).any(|o| o.fate != Fate::GivesUp && o.before(&row[n])) {
+                row[n].fate = Fate::Grows;
+            }
+        }
+        for n in 0..row.len() {
+            if row[n].fate == Fate::Open && rivals(row, n).any(|o| o.fate == Fate::Grows) {
+                row[n].fate = Fate::GivesUp;
+            }
+        }
+    }
+}
+
+/// The trees and the other plants of a level made in the builder, which is drawn afresh with every stroke of the brush. What
+/// would like to grow on a tile goes by a roll of the dice for that tile alone, and whether it may by its neighbours. So
+/// nothing moves unless something changes right beside it, and new ground has its plants at once.
+fn sow(level: &Level, biome: &Biome, busy: &Busy, scatter: Scatter) -> (Vec<Decoration>, Vec<Decoration>) {
+    let (mut trees, mut plants) = (Vec::new(), Vec::new());
+    let seeds = (scatter.lush as f32).powf(CROWDING);
+    let kinds = [(true, biome.trees, TREES, TREE_ROOM), (false, biome.ground, PLANTS, PLANT_ROOM)];
+    let mut row: Vec<Seed> = Vec::new();
+    for y in 0..level.h {
+        let free: Vec<bool> = (0..level.w).map(|x| level.is_floor(x, y) && !busy.has(x, y)).collect();
+        let clear = |x: i32, r: i32| x >= r && x + r < level.w && free[(x - r) as usize..=(x + r) as usize].iter().all(|f| *f);
+        let roll = |x: i32, n: u32| chance::at(x, y, scatter.seed.wrapping_mul(31).wrapping_add(n));
+        row.clear();
+        for x in (0..level.w).filter(|x| free[*x as usize]) {
+            for (tree, from, share, room) in kinds {
+                let needs = roll(x, tree as u32) / share;
+                if needs >= seeds {
+                    continue;
+                }
+                let growth = pick(from, roll(x, 2 + tree as u32) as f64);
+                if clear(x, growth.2) && level.headroom(x, y) >= room {
+                    row.push(Seed { x, growth, tree, needs, fate: Fate::Open });
+                }
+            }
+        }
+        settle(&mut row);
+        for s in row.iter().filter(|s| s.fate == Fate::Grows) {
+            if s.tree {
+                trees.push(tree(s.growth.0, s.x, y));
+            } else {
+                plants.push(plant(s.growth.0, s.x, y, roll(s.x, 4) < 0.5, roll(s.x, 5) as f64));
+            }
+        }
+    }
+    (trees, plants)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::engine::song::songbook;
+    use std::sync::{Arc, LazyLock};
 
     #[test]
     fn every_biome_has_songs_and_the_outro_has_its_own() {
@@ -530,4 +684,147 @@ mod tests {
     }
 
     const PYTHON: [f64; 3] = [0.9459598091798271, 0.03413974194196301, 0.20144746684602977];
+
+    // ------------------------------------------------------------ levels made in the builder
+
+    static ART: LazyLock<Art> = LazyLock::new(Art::load);
+
+    /// Every level of the game as if it had been made in the builder.
+    fn scattered(seed: u32, lush: f64) -> Vec<Level> {
+        let mut all: Vec<Level> = crate::game::levels().unwrap().into_iter().chain(crate::game::courses().unwrap()).map(Arc::unwrap_or_clone).collect();
+        all.iter_mut().for_each(|l| l.scatter = Some(Scatter { seed, lush }));
+        all
+    }
+
+    /// Only what was scattered, and not what the level asks for by name.
+    fn grown(level: &Level) -> Vec<Decoration> {
+        let mut all = decorate(level, &ART);
+        for p in &level.props {
+            let at = all.iter().position(|d| d.name == p.name && d.x == p.x && d.y == p.y as f64).unwrap();
+            all.remove(at);
+        }
+        all
+    }
+
+    fn total(levels: &[Level]) -> usize {
+        levels.iter().map(|l| grown(l).len()).sum()
+    }
+
+    /// Its row, and the tiles it needs along it.
+    fn plot(biome: &Biome, d: &Decoration) -> (i32, i32, i32) {
+        let r = biome.trees.iter().chain(biome.ground).find(|g| g.0 == d.name).unwrap().2;
+        let x = d.x.floor() as i32;
+        (d.y as i32, x - r, x + r)
+    }
+
+    #[test]
+    fn plants_have_a_place_each_and_keep_clear_of_the_level() {
+        for lush in [1.0, 4.0] {
+            for level in scattered(3, lush) {
+                let (biome, busy) = (&BIOMES[of(&level)], Busy::of(&level));
+                let mut taken = std::collections::HashSet::new();
+                for d in grown(&level) {
+                    let (y, from, to) = plot(biome, &d);
+                    let tree = biome.trees.iter().any(|t| t.0 == d.name);
+                    for x in from..=to {
+                        assert!(taken.insert((x, y)), "level {}: two things at {x},{y}", level.id);
+                        assert!(level.is_floor(x, y) && !busy.has(x, y), "level {}: {} at {x},{y}", level.id, d.name);
+                    }
+                    let (x, room) = (d.x.floor() as i32, if tree { TREE_ROOM } else { PLANT_ROOM });
+                    assert!(level.headroom(x, y) >= room && !(tree && d.flip), "level {}: {} at {x},{y}", level.id, d.name);
+                    assert!((level.spawn.0 - x).abs() > 2 || y != level.spawn.1);
+                }
+            }
+        }
+    }
+
+    /// A stroke of the brush changes nothing but what grows right there.
+    #[test]
+    fn plants_stay_where_they_are_unless_something_changes_beside_them() {
+        let (mut edits, mut moved, mut far) = (0, 0, 0);
+        for level in scattered(1, 2.0) {
+            let was = grown(&level);
+            for i in 0..12 {
+                let (x, y) = ((chance::at(i, 1, 9) * level.w as f32) as i32, (chance::at(i, 2, 9) * level.h as f32) as i32);
+                // Some floor is taken away, or something is put on it.
+                let y = (y..level.h).find(|y| level.is_floor(x, *y)).unwrap_or(y);
+                let mut other = level.clone();
+                if i % 2 == 0 { other.cut(x, y, 1, 1) } else { other.springs.push((x, y, 5.0)) }
+                let now = grown(&other);
+                let changed = was.iter().filter(|d| !now.contains(d)).chain(now.iter().filter(|d| !was.contains(d)));
+                for d in changed {
+                    let aside = (d.x.floor() as i32 - x).abs();
+                    assert!(aside <= 14 && (0..=12).contains(&(d.y as i32 - y)), "level {}: {d:?} minds a change at {x},{y}", level.id);
+                    moved += 1;
+                    far += (aside > 5) as i32;
+                }
+                // And they are drawn in the same order.
+                let both = |a: &[Decoration], b: &[Decoration]| a.iter().filter(|d| b.contains(d)).cloned().collect::<Vec<_>>();
+                assert_eq!(both(&was, &now), both(&now, &was));
+                edits += 1;
+            }
+        }
+        println!("{edits} changes, {moved} plants came or went, {far} of them more than 5 tiles away");
+        assert!(moved > edits / 2 && moved < edits * 5 && far * 50 < moved, "{edits} {moved} {far}");
+    }
+
+    #[test]
+    fn new_ground_has_plants_at_once() {
+        let level = |more: &str| Level::parse("99", &format!("biome tangle\nsize 90 30\nscatter 8\nspawn 3 25\ngoal 80 25\nrock 0 25 90 5\n{more}")).unwrap();
+        let (bare, drawn) = (grown(&level("")), grown(&level("rock 30 12 30 2\n")));
+        let (up, down): (Vec<_>, Vec<_>) = drawn.into_iter().partition(|d| d.y == 12.0);
+        assert!(up.len() > 5, "{up:?}");
+        assert_eq!(down, bare);
+    }
+
+    #[test]
+    fn another_seed_is_another_arrangement() {
+        for (a, b) in [(1, 2), (0, u32::MAX), (77, 78)] {
+            let (mut same, mut all) = (0, 0);
+            for (l, m) in scattered(a, 1.0).iter().zip(&scattered(b, 1.0)) {
+                let (l, m) = (grown(l), grown(m));
+                same += l.iter().filter(|d| m.iter().any(|e| (&e.name, e.x.floor(), e.y) == (&d.name, d.x.floor(), d.y))).count();
+                all += l.len();
+            }
+            assert!(same * 8 < all, "{same} of {all} are the same with seeds {a} and {b}");
+        }
+        assert_eq!(grown(&scattered(5, 1.0)[0]), grown(&scattered(5, 1.0)[0]));
+    }
+
+    /// From bare to as thick as it gets, everything that has come up stays where it is.
+    #[test]
+    fn a_lusher_level_only_gains_plants() {
+        let steps = [0.0, 0.1, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0];
+        let all: Vec<Vec<Vec<Decoration>>> = steps.iter().map(|lush| scattered(6, *lush).iter().map(grown).collect()).collect();
+        assert!(all[0].iter().all(Vec::is_empty));
+        for two in all.windows(2) {
+            for (less, more) in two[0].iter().zip(&two[1]) {
+                assert!(less.iter().all(|d| more.contains(d)));
+            }
+        }
+        let many: Vec<usize> = all.iter().map(|l| l.iter().map(Vec::len).sum()).collect();
+        assert!(many[..6].is_sorted_by(|a, b| a < b), "{many:?}");
+        let twice = many[5] as f64 / many[3] as f64;
+        assert!((1.7..2.2).contains(&twice), "twice as lush has {twice} times as many");
+    }
+
+    #[test]
+    fn as_many_plants_as_the_original_had() {
+        let trees = |levels: &[Level]| {
+            let tree = |l: &Level, d: &Decoration| BIOMES[of(l)].trees.iter().any(|t| t.0 == d.name);
+            levels.iter().map(|l| grown(l).iter().filter(|d| tree(l, d)).count()).sum::<usize>()
+        };
+        let (story, carnival) = (0..45, 45..61);
+        for seed in [1, 2, 3] {
+            let ours = scattered(seed, 1.0);
+            let mut theirs = ours.clone();
+            theirs.iter_mut().for_each(|l| l.scatter = None);
+            for part in [story.clone(), carnival.clone()] {
+                let (a, b) = (total(&ours[part.clone()]) as f64, total(&theirs[part.clone()]) as f64);
+                assert!((a / b - 1.0).abs() < 0.1, "{a} plants where there were {b}");
+                let (a, b) = (trees(&ours[part.clone()]) as f64, trees(&theirs[part]) as f64);
+                assert!((a / b - 1.0).abs() < 0.2, "{a} trees where there were {b}");
+            }
+        }
+    }
 }

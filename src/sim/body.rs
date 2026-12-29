@@ -4,6 +4,7 @@
 //! to 45 degrees are floor, floor speed is constant along slopes, and walls stop floor movement.
 
 use super::V2;
+use super::maths;
 use super::collide::{Hit, MARGIN, Motion, Rect, Space};
 
 const EPS: f64 = 0.00001;
@@ -38,11 +39,11 @@ fn tiny(v: V2) -> bool {
 }
 
 fn is_floor(normal: V2) -> bool {
-    normal.dot(UP).clamp(-1.0, 1.0).acos() <= FLOOR_ANGLE
+    maths::acos(normal.dot(UP).clamp(-1.0, 1.0)) <= FLOOR_ANGLE
 }
 
 fn is_ceiling(normal: V2) -> bool {
-    normal.dot(-UP).clamp(-1.0, 1.0).acos() <= FLOOR_ANGLE
+    maths::acos(normal.dot(-UP).clamp(-1.0, 1.0)) <= FLOOR_ANGLE
 }
 
 impl Body {

@@ -2,10 +2,13 @@
 //! `[fast]` script. They prove that levels can be finished, and drive `--autoplay`.
 //!
 //! They decide 60 times a second whatever the game's rate, because the scripts count in those ticks.
+//!
+//! A third knows neither waypoints nor script, and finds its own way: see [`super::runner`].
 
 use super::collide::RayHit;
 use super::level::{Blow, How, Level, Material, TILE};
 use super::mods::Mods;
+use super::runner::Runner;
 use super::tape::Tape;
 use super::{Controls, Outcome, PLAY_RATE, Sim, V2};
 use std::sync::Arc;
@@ -19,6 +22,8 @@ pub enum Style {
     /// Runs and jumps, reacting this many pixels before each obstacle.
     Safe(f64),
     Fast,
+    /// Finds its own way, in a level it has never seen.
+    Runner,
 }
 
 #[derive(Debug, Clone)]
@@ -27,6 +32,11 @@ pub struct Bot {
     script: Vec<String>,
     /// A fast line can also be a recording, which is simply played.
     tape: Option<Arc<Tape>>,
+    runner: Option<Runner>,
+    /// What the runner does before it starts to think: a launch off the wall behind the start.
+    opening: Option<Box<Bot>>,
+    /// The script of that, for another go.
+    first: Option<Vec<String>>,
     played: u32,
     key: usize,
     held: Controls,
@@ -85,14 +95,160 @@ fn stuck(sim: &Sim) -> bool {
     sim.player.body.vel == V2::ZERO && !sim.player.body.on_floor
 }
 
+/// How far behind the start a wall may be to go back to, in tiles, and how high it has to be to be hit in a jump.
+const BEHIND: i32 = 6;
+const HIGH: i32 = 3;
+/// An opening is over by now, or it has gone wrong.
+const OPENING_MOST: u32 = PLAY_RATE.0 * 60 * 2;
+/// How long to look at how it goes on from there, and how many seconds have to come of it.
+const TRIED_FOR: u32 = PLAY_RATE.0 * 60 * 7 / 2;
+const WORTH_IT: f64 = 0.25;
+
+/// The script of a launch towards the goal off the wall behind the start, if there is one with a clear way to it.
+fn opening(level: &Level) -> Option<Vec<String>> {
+    let ((x, y), right) = (level.spawn, level.goal.0 >= level.spawn.0);
+    let dir = if right { -1 } else { 1 };
+    let sticks = |c: i32, r: i32| level.cell(c, r).is_some_and(|c| c.slope.is_none() && !matches!(c.material, Material::Pool | Material::Rubber));
+    let away = (1..=BEHIND).find(|d| (1..=HIGH).any(|k| level.solid(x + dir * d, y - k)))?;
+    let wall = x + dir * away;
+    let whole = (1..=HIGH).all(|k| sticks(wall, y - k));
+    let clear = (1..away).all(|d| level.is_floor(x + dir * d, y) && level.headroom(x + dir * d, y) >= HIGH);
+    if !whole || !clear {
+        return None;
+    }
+    let mut script = vec!["wait 2".to_string(), if right { "left" } else { "right" }.into()];
+    if away > 3 {
+        // Near enough to reach it in one jump.
+        script.push(if right { format!("until x<={}", wall + 3) } else { format!("until x>={}", wall - 3) });
+    }
+    script.push("jump 12".into());
+    script.extend(expand(if right { "wallkick right" } else { "wallkick left" }));
+    Some(script)
+}
+
+/// Whether the runner gets further if it begins by launching off the wall behind the start. It tries both ways, by the
+/// real rules, for a few seconds each. Without such a wall that takes no time at all.
+pub fn pays_to_kick_off(level: &Level) -> bool {
+    if opening(level).is_none() {
+        return false;
+    }
+    let level = Arc::new(level.clone());
+    // In seconds, until it is there.
+    let takes = |kicks: bool| {
+        let mut sim = Sim::new(level.clone(), PLAY_RATE, super::HEARTS, Mods::default());
+        let mut bot = Bot::runner(&level, kicks);
+        while sim.outcome == Outcome::Playing && sim.ticks < TRIED_FOR {
+            sim.step(&bot.play());
+            bot.watch(&sim);
+        }
+        let hurt = (super::HEARTS - sim.hp) as f64 * 4.0;
+        match sim.outcome {
+            Outcome::Died => f64::INFINITY,
+            // It is all over sooner than the other can be.
+            Outcome::Finished => sim.ticks as f64 / PLAY_RATE.hz() as f64 - 1000.0,
+            Outcome::Playing => bot.runner.as_ref().map_or(0.0, |r| r.far(&sim)) + hurt,
+        }
+    };
+    takes(true) + WORTH_IT < takes(false)
+}
+
 impl Bot {
     pub fn new(level: &Level, style: Style) -> Self {
+        if style == Style::Runner {
+            return Self::runner(level, pays_to_kick_off(level));
+        }
         Self::with(level.fast.iter().flat_map(|l| expand(l)).collect(), style)
+    }
+
+    /// One that finds its own way. If `kicks_off`, it begins with a launch off the wall behind the start, if there is one:
+    /// [`pays_to_kick_off`] says whether that is any use, but takes a moment.
+    pub fn runner(level: &Level, kicks_off: bool) -> Self {
+        let first = opening(level).filter(|_| kicks_off);
+        let opening = first.clone().map(|o| Box::new(Self::with(o, Style::Fast)));
+        Self { runner: Some(Runner::new(level)), opening, first, ..Self::with(Vec::new(), Style::Runner) }
+    }
+
+    /// One that plays a script written in the words of a fast line.
+    pub fn scripted<'a>(lines: impl Iterator<Item = &'a str>) -> Self {
+        Self::with(lines.flat_map(expand).collect(), Style::Fast)
+    }
+
+    /// One that plays a recording.
+    pub fn by_tape(tape: Arc<Tape>) -> Self {
+        Self { tape: Some(tape), ..Self::with(Vec::new(), Style::Fast) }
+    }
+
+    /// Whether it is playing a recording, and so knows nothing of the level.
+    pub fn has_tape(&self) -> bool {
+        self.tape.is_some()
+    }
+
+    /// Whether the rest of its recording still gets to the goal from here. The level may have changed since it was made.
+    pub fn still_gets_there(&self, sim: &Sim) -> bool {
+        let Some(tape) = &self.tape else { return false };
+        let (mut sim, mut at, mut key) = (sim.clone(), self.played, self.key);
+        while sim.outcome == Outcome::Playing && at < tape.ticks() {
+            sim.step(&tape.at(at, &mut key));
+            at += 1;
+        }
+        sim.outcome == Outcome::Finished
+    }
+
+    /// Goes on from somebody else, who was holding this.
+    pub fn take_over(&mut self, held: Controls) {
+        (self.held, self.before) = (held, held);
+        if held.x != 0.0 {
+            self.heading = held.x;
+        }
+    }
+
+    /// What it is holding.
+    pub fn holds(&self) -> Controls {
+        self.held
+    }
+
+    /// Reads the beginning of its script at once, and not only after the first few ticks.
+    pub fn watch_all(&mut self, sim: &Sim) {
+        self.fast(sim);
+    }
+
+    /// About how many seconds the runner thinks it is to the goal from there.
+    pub fn far(&self, sim: &Sim) -> f64 {
+        self.runner.as_ref().map_or(0.0, |r| r.far(sim))
+    }
+
+    /// One that takes a run-up and jumps as far as it can that way, whether or not there is anywhere to land.
+    pub fn leap(right: bool) -> Self {
+        let (back, on) = if right { ("left", "right") } else { ("right", "left") };
+        Self::with(["auto on 3 9.5", back, "wait 45", on].map(String::from).to_vec(), Style::Fast)
     }
 
     /// The same bot, ready to start over.
     pub fn again(&self) -> Self {
-        Self::with(self.script.clone(), self.style)
+        let opening = self.first.clone().map(|o| Box::new(Self::with(o, Style::Fast)));
+        Self { runner: self.runner.as_ref().map(Runner::again), opening, first: self.first.clone(), ..Self::with(self.script.clone(), self.style) }
+    }
+
+    /// Whether the runner has got no nearer to the goal for some seconds, and has nothing left to try. It stands still
+    /// then. The others never give up.
+    pub fn gave_up(&self) -> bool {
+        self.runner.as_ref().is_some_and(Runner::gave_up)
+    }
+
+    /// The level has just been changed under the runner: it forgets what it knew of the old one and carries on from
+    /// where it is, with new hope. The others take no notice.
+    ///
+    /// It reads the new one from the attempt it next watches, and no more than ten times a second, so there is no harm in
+    /// saying so at every stroke of the pen.
+    pub fn relearn(&mut self, _level: &Level) {
+        if let Some(r) = &mut self.runner {
+            r.relearn();
+        }
+    }
+
+    /// How many ticks the runner has played in its head so far, which is what it costs.
+    pub fn thought(&self) -> u64 {
+        self.runner.as_ref().map_or(0, |r| r.thought)
     }
 
     fn with(script: Vec<String>, style: Style) -> Self {
@@ -100,6 +256,9 @@ impl Bot {
         Self {
             style,
             tape: tape.filter(|_| style == Style::Fast).map(Arc::new),
+            runner: None,
+            opening: None,
+            first: None,
             played: 0,
             key: 0,
             script,
@@ -139,6 +298,13 @@ impl Bot {
         if let Some(tape) = &self.tape {
             let c = tape.at(self.played, &mut self.key);
             self.played += 1;
+            (self.held, self.before) = (c.held(), c.held());
+            return c;
+        }
+        if let Some(o) = &mut self.opening {
+            // The one that takes over has to know what was held.
+            let c = o.play();
+            (self.held, self.before) = (o.held, o.before);
             return c;
         }
         let c = self.held.after(&self.before);
@@ -148,6 +314,19 @@ impl Bot {
 
     /// Looks at the result of the tick just played and decides what to do next.
     pub fn watch(&mut self, sim: &Sim) {
+        if let Some(o) = &mut self.opening {
+            o.watch(sim);
+            self.held = o.held;
+            // Somebody may have rubbed out the wall meanwhile.
+            if !o.is_over() && sim.ticks < OPENING_MOST {
+                return;
+            }
+            self.opening = None;
+        }
+        if let Some(r) = &mut self.runner {
+            self.held = r.watch(sim, &self.held);
+            return;
+        }
         self.fine += 1;
         if self.tape.is_some() || !self.fine.is_multiple_of(sim.rate.0) {
             return;
@@ -163,6 +342,7 @@ impl Bot {
         match self.style {
             Style::Safe(look) => self.safe(sim, look),
             Style::Fast => self.fast(sim),
+            Style::Runner => {}
         }
     }
 

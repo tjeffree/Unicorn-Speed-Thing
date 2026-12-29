@@ -162,13 +162,31 @@ impl Tape {
                 shift += 7;
             }
         };
-        let len = number().filter(|n| *n <= LONGEST)?;
+        let len = number()?;
         let mut keys: Vec<(u32, u16)> = Vec::new();
         while let Some(wait) = number() {
-            let tick = keys.last().map_or(0, |k| k.0).checked_add(wait).filter(|t| *t < len)?;
-            keys.push((tick, u16::try_from(number()?).ok().filter(|v| *v < 1 << 12)?));
+            let tick = keys.last().map_or(0, |k| k.0).checked_add(wait)?;
+            keys.push((tick, u16::try_from(number()?).ok()?));
         }
-        Some(Self { keys, len, settled })
+        Self::from_changes(keys, len, settled)
+    }
+
+    /// Every change in what is held, and the tick it came with, for those who write it down in a way of their own.
+    pub fn changes(&self) -> &[(u32, u16)] {
+        &self.keys
+    }
+
+    /// The beginning of it, this long.
+    pub fn up_to(&self, ticks: u32) -> Self {
+        let keys = self.keys.iter().copied().take_while(|k| k.0 < ticks).collect();
+        Self { keys, len: self.len.min(ticks), settled: self.settled }
+    }
+
+    /// From its changes and its length in ticks. Nothing, if no attempt can have gone like that.
+    pub fn from_changes(keys: Vec<(u32, u16)>, len: u32, settled: bool) -> Option<Self> {
+        let in_order = keys.windows(2).all(|k| k[0].0 <= k[1].0);
+        let fits = keys.iter().all(|(tick, v)| *tick < len && *v < 1 << 12);
+        (len <= LONGEST && in_order && fits).then_some(Self { keys, len, settled })
     }
 }
 

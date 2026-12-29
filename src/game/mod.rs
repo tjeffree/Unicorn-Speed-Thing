@@ -3,6 +3,7 @@
 pub mod app;
 pub mod biome;
 pub mod blocks;
+pub mod build;
 pub mod carnival;
 pub mod clip;
 pub mod crowd;

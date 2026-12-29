@@ -5,6 +5,7 @@ pub mod assets;
 pub mod audio;
 pub mod band;
 pub mod canvas;
+pub mod clipboard;
 pub mod gfx;
 pub mod input;
 pub mod late;

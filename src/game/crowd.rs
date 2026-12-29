@@ -44,7 +44,9 @@ pub struct Crowd {
 impl Crowd {
     pub fn new(level: &Level, colour: Colour, audience: Audience) -> Self {
         let size = level.size_px();
-        let solid = |x: i32, y: i32| level.solid(x, y) && level.cell(x, y).is_none_or(|c| !matches!(c.material, Material::Pool | Material::Rubber));
+        // In bedrock they would be lost among the stones.
+        let bright = |m: Material| matches!(m, Material::Pool | Material::Rubber | Material::Bedrock);
+        let solid = |x: i32, y: i32| level.solid(x, y) && level.cell(x, y).is_none_or(|c| !bright(c.material));
         let mut pairs = Vec::new();
         for i in 0..(size.x / PATCH.0) as i32 + 1 {
             for j in 0..(size.y / PATCH.1) as i32 + 1 {
@@ -172,6 +174,8 @@ mod tests {
             most = most.max(crowd.pairs.len());
         }
         assert!(most > 100, "the best watched level has {most}");
+        let pairs = |ground: &str| Crowd::new(&Level::parse("01", &format!("size 60 30\n{ground} 0 10 60 20")).unwrap(), Colour::WHITE, Audience::Full).pairs.len();
+        assert!(pairs("rock") > 50 && pairs("bedrock") == 0, "nobody lives in bedrock");
     }
 
     #[test]

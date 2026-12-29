@@ -29,10 +29,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/toolchain
-      - name: The tag must be the version in Cargo.toml
+      - name: The tag must be the version in Cargo.toml, and the notes about it
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           [[ "$GITHUB_REF_TYPE" != tag || "$GITHUB_REF_NAME" == "v$version" ]] || { echo "::error::$GITHUB_REF_NAME is not v$version"; exit 1; }
+          grep -qF "New in $version" .github/notes.md || { echo "::error::notes.md does not say what is new in $version"; exit 1; }
           echo "VERSION=$version" >> "$GITHUB_ENV"
       - run: cargo build --release --locked --bin unicorn
       - name: Pack
@@ -55,6 +56,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: windows
@@ -62,11 +64,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          cat > notes.md <<'END'
-          For Windows 10 or later, 64-bit. Unzip it and run `Unicorn Speed Thing.exe`; there is nothing to install.
-
-          The game is not signed, so Windows may say it protected your PC. Choose *More info*, then *Run anyway*.
-
-          Your times and settings are kept in `%APPDATA%\Unicorn Speed Thing`, so a new version carries on from them.
-          END
-          gh release create "$GITHUB_REF_NAME" Unicorn-Speed-Thing-*.zip --verify-tag --title "Unicorn Speed Thing ${GITHUB_REF_NAME#v}" --notes-file notes.md
+          gh release create "$GITHUB_REF_NAME" Unicorn-Speed-Thing-*.zip --verify-tag --title "Unicorn Speed Thing ${GITHUB_REF_NAME#v}" --notes-file .github/notes.md

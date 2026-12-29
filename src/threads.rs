@@ -11,6 +11,23 @@ pub fn spare() -> usize {
     all().saturating_sub(2).max(1)
 }
 
+/// From now on this thread only gets what nobody else on the computer wants.
+pub fn give_way() {
+    #[cfg(windows)]
+    {
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn GetCurrentThread() -> *mut core::ffi::c_void;
+            fn SetThreadPriority(thread: *mut core::ffi::c_void, priority: i32) -> i32;
+        }
+        const IDLE: i32 = -15;
+        // SAFETY: the first gives a stand-in for the thread that asks, which is always good for the second.
+        if unsafe { SetThreadPriority(GetCurrentThread(), IDLE) } == 0 {
+            log::warn!("a thread could not be made to give way");
+        }
+    }
+}
+
 /// Runs `job` for every item, keeping the order of the results.
 pub fn parallel<T: Sync, R: Send>(items: &[T], threads: usize, job: impl Fn(usize, &T) -> R + Sync) -> Vec<R> {
     let next = AtomicUsize::new(0);

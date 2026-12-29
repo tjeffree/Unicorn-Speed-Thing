@@ -1,6 +1,12 @@
 //! The whole game apart from the window: which screen is showing and what leads to what.
 
 use super::biome::{self, BIOMES};
+use super::build::builder::{Builder, Desk, Wish};
+use super::build::code;
+use super::build::library::Library;
+use super::build::names::a_name;
+use super::build::plan::{Plan, SEEDS};
+use super::build::workshop::{self, A_PAGE, Own, Workshop};
 use super::carnival;
 use super::crowd::Crowd;
 use super::gifts::{self, Giving, Told};
@@ -21,13 +27,15 @@ use crate::engine::art::Art;
 use crate::engine::assets;
 use crate::engine::audio::Audio;
 use crate::engine::canvas::{Canvas, Colour};
+use crate::engine::clipboard::Clipboard;
 use crate::engine::gfx::{Camera, Quad, SCREEN, VSync};
-use crate::engine::input::{Act, Hands, Happened, KeyCode, What};
+use crate::engine::input::{self, Act, Bindings, Hands, Happened, KeyCode, What};
 use crate::engine::text::{Align, Style, Type};
 use crate::sim::bot;
 use crate::sim::level::Level;
 use crate::sim::mods::Mods;
-use crate::sim::{PLAY_RATE, V2, finish};
+use crate::sim::tape::Tape;
+use crate::sim::{HEARTS, PLAY_RATE, V2, finish};
 use std::collections::{BTreeMap, VecDeque};
 use std::ops::Range;
 use std::sync::Arc;
@@ -57,6 +65,11 @@ pub enum Page {
     Story,
     Outro,
     Complete,
+    /// The levels the player has made or been sent.
+    Workshop,
+    /// The game's own levels, to make a copy of one.
+    Remix,
+    Builder,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -105,6 +118,19 @@ pub enum Do {
     Set(Setting),
     Bind(Act),
     DefaultControls,
+    /// Something with the player's own levels.
+    Own(Own),
+}
+
+/// A level being played that is not one of the game's.
+struct Trying {
+    /// Straight from the builder, which is where it goes back to.
+    drawing: bool,
+    /// From the middle of the level, so that it counts for nothing.
+    practice: bool,
+    /// The run that came with it, and how many ticks that took.
+    run: Option<Arc<Tape>>,
+    beat: Option<u32>,
 }
 
 /// A run through every level of the story, or every course of the carnival.
@@ -198,6 +224,14 @@ pub struct App {
     /// What moves on a story screen.
     giving: Option<Giving>,
     outro: Option<Outro>,
+    /// Read when it is first wanted. Every run in it is played through to see that it is true, and nobody should wait for
+    /// that who only came to play.
+    library: Library,
+    library_read: bool,
+    workshop: Workshop,
+    builder: Option<Builder>,
+    trying: Option<Trying>,
+    pub clipboard: Clipboard,
     /// How close the picture is, 1 being as usual.
     zoom: f32,
     last: Instant,
@@ -233,6 +267,12 @@ impl App {
             story: Story::parse(&assets::text("story.json"))?,
             records: shelf.records(),
             ghosts: shelf.ghosts(),
+            library: Library::open(&Shelf::nowhere()),
+            library_read: false,
+            workshop: Workshop::default(),
+            builder: None,
+            trying: None,
+            clipboard: Clipboard::default(),
             runs: shelf.runs(),
             shelf,
             audio,
@@ -269,6 +309,23 @@ impl App {
         self.play.as_ref()
     }
 
+    pub fn builder(&self) -> Option<&Builder> {
+        self.builder.as_ref()
+    }
+
+    /// The player's own levels, once they have been to the page with them.
+    pub fn library(&self) -> &Library {
+        &self.library
+    }
+
+    fn read_library(&mut self) {
+        if !std::mem::replace(&mut self.library_read, true) {
+            let began = Instant::now();
+            self.library = Library::open(&self.shelf);
+            log::info!("{} levels read after {:?}", self.library.levels.len(), began.elapsed());
+        }
+    }
+
     /// Story runs finished so far, and whether one is waiting to be continued.
     pub fn runs(&self) -> &Runs {
         &self.runs
@@ -284,11 +341,15 @@ impl App {
     }
 
     pub fn open(&mut self, page: Page) {
+        if matches!(page, Page::Workshop | Page::Remix | Page::Builder) {
+            self.read_library();
+        }
         // The original has the hardest difficulty chosen to begin with.
         self.menu.turn_to(if page == Page::Difficulty { 2 } else { 0 });
         self.page = page;
         if !matches!(page, Page::Level | Page::Settings | Page::Controls | Page::Review) {
             (self.play, self.paused, self.results, self.photo) = (None, false, None, None);
+            self.trying = None;
         }
         if page != Page::Review {
             self.review = None;
@@ -306,10 +367,14 @@ impl App {
     }
 
     fn enter_level(&mut self, index: usize, hp: i32, mods: Mods, now: Instant) {
-        let level = self.levels[index].clone();
+        self.trying = None;
+        self.enter(self.levels[index].clone(), index, hp, mods, now);
+    }
+
+    fn enter(&mut self, level: Arc<Level>, index: usize, hp: i32, mods: Mods, now: Instant) {
         self.scenery = Scenery::new(&level, &self.art);
         self.orders.scenery = Some(std::mem::take(&mut self.scenery.quads));
-        let title = format!("{}   {}", carnival::label(&level.id), level.name);
+        let title = carnival::title(&level);
         let mut play = Play::new(level.clone(), index, hp, mods, now);
         play.crowd = Crowd::new(&level, BIOMES[biome::of(&level)].eyes, self.settings.audience);
         play.slows = self.settings.slow_finish;
@@ -344,13 +409,239 @@ impl App {
         let (tell, coming) = channel();
         let best = self.records.best(&level.id).zip(self.ghosts.kept(level).cloned());
         let level = level.clone();
+        let own = self.trying.as_ref().map(|t| t.run.clone().filter(|_| !t.practice));
         std::thread::spawn(move || {
             let mods = Mods::default();
             let tape = best.and_then(|(ticks, kept)| kept.finish(&level, TRIAL_HP, &mods, ticks));
             let best = tape.map(|t| Attempt::replay(t, &level, TRIAL_HP, &mods).trace);
-            let _ = tell.send(Rivals { best: best.filter(|t| !t.died), author: Some(author(&level)) });
+            let author = match own {
+                None => Some(author(&level)),
+                Some(run) => run.map(|t| Attempt::replay((*t).clone(), &level, HEARTS, &mods).trace),
+            };
+            let _ = tell.send(Rivals { best: best.filter(|t| !t.died), author });
         });
         self.coming = Some(coming);
+    }
+
+    // ------------------------------------------------------------ the player's own levels
+
+    /// Medals for the level being played, if there is anything to go by.
+    fn medals_of(&self, level: &Level) -> Option<Medals> {
+        match &self.trying {
+            Some(t) => t.beat.filter(|_| !t.practice).map(Medals::against),
+            None => self.medals.get(&level.id).copied(),
+        }
+    }
+
+    /// Opens the builder with a plan in it.
+    fn draw_on(&mut self, plan: Plan, file: Option<String>, now: Instant) {
+        self.run = None;
+        self.builder = Some(Builder::new(plan, file, &self.art, now));
+        self.hands.forget_presses();
+        self.open(Page::Builder);
+        self.audio.fresh();
+    }
+
+    /// Plays what is in the builder, from the start or from somewhere else.
+    fn try_out(&mut self, from: Option<(i32, i32)>, now: Instant) {
+        let Some(b) = &mut self.builder else { return };
+        let start = b.plan.spawn;
+        let level = match b.plan.to_level() {
+            Ok(l) => Arc::new(if let Some(at) = from { l.begun_at(at) } else { l }),
+            Err(e) => return log::error!("{e}"),
+        };
+        let trying = Trying { drawing: true, practice: from.is_some_and(|f| f != start), run: b.plan.finish.as_ref().filter(|_| b.cleared.is_some()).map(|f| f.tape.clone()), beat: b.cleared };
+        (self.run, self.trying) = (None, Some(trying));
+        self.enter(level, self.levels.len(), HEARTS, Mods::default(), now);
+    }
+
+    /// Back to the builder, which shows the way the last attempt went.
+    fn back_to_drawing(&mut self, now: Instant) {
+        if let (Some(b), Some(play)) = (&mut self.builder, &mut self.play) {
+            // Whoever has only just started over is asking about the attempt before.
+            let brief = play.attempt.trace.ticks() < PLAY_RATE.hz() / 2;
+            let trace = play.failed.pop().filter(|_| brief).map_or_else(|| std::mem::take(&mut play.attempt.trace), |a| a.trace);
+            let at = trace.points.last().map_or(play.sim.player.body.pos, |p| V2::new(p.x as f64, p.y as f64));
+            b.tried(trace, at);
+        }
+        self.hands.forget_presses();
+        self.zoom = 1.0;
+        self.open(Page::Builder);
+        if let Some(b) = &mut self.builder {
+            b.come_back(&self.art, now);
+        }
+    }
+
+    /// Whether it was the builder that sent the player into this level.
+    fn is_drawing(&self) -> bool {
+        self.trying.as_ref().is_some_and(|t| t.drawing)
+    }
+
+    /// Puts what is in the builder somewhere safe.
+    fn keep_drawing(&mut self) {
+        let Some(b) = self.builder.as_mut().filter(|b| b.unsaved) else { return };
+        match self.library.keep(b.file.as_deref(), &b.plan) {
+            Ok(file) => (b.file, b.unsaved) = (Some(file), false),
+            Err(e) => {
+                log::warn!("the level could not be kept: {e}");
+                // Not again every frame.
+                b.unsaved = false;
+            }
+        }
+        if !b.plan.by.is_empty() && b.plan.by != self.settings.maker {
+            self.settings.maker.clone_from(&b.plan.by);
+            self.shelf.keep_settings(&self.settings);
+        }
+    }
+
+    /// Lets go of the builder, and shows the player's levels.
+    fn leave_drawing(&mut self) {
+        if let Some(b) = &mut self.builder {
+            b.close();
+        }
+        self.keep_drawing();
+        let file = self.builder.take().and_then(|b| b.file);
+        self.workshop.picked = None;
+        self.workshop.page = file.and_then(|f| self.library.levels.iter().position(|k| k.file == f)).map_or(0, |i| i / A_PAGE);
+        self.open(Page::Workshop);
+    }
+
+    /// Takes in a level from somebody else, whether it is a code or a whole file.
+    fn take_in(&mut self, text: &str) {
+        let kept = code::read(text).and_then(|plan| self.library.keep(None, &plan));
+        match kept {
+            Ok(file) => {
+                let name = self.library.find(&file).map_or(String::new(), |k| k.plan.name.clone());
+                self.workshop.say(format!("Here it is: {name}"));
+                (self.workshop.picked, self.workshop.page, self.workshop.sure) = (Some(file), 0, false);
+                self.audio.play_home("sfx_sparkle", 0.0);
+            }
+            Err(e) => {
+                self.workshop.say(e);
+                self.audio.play("sfx_hurt", 0.0);
+            }
+        }
+        self.menu.turn_to(0);
+    }
+
+    /// Files have been dropped on the window.
+    fn take_dropped(&mut self) {
+        let files = input::dropped();
+        if files.is_empty() {
+            return;
+        }
+        if self.page == Page::Builder {
+            self.leave_drawing();
+        }
+        self.open(Page::Workshop);
+        for f in files {
+            // Nothing that is a level is anywhere near this big.
+            let small = std::fs::metadata(&f).is_ok_and(|m| m.len() < 4_000_000);
+            match std::fs::read_to_string(&f) {
+                Ok(text) if small => self.take_in(&text),
+                _ => self.workshop.say("That file is not a level."),
+            }
+        }
+    }
+
+    fn own(&mut self, what: Own, now: Instant) {
+        let picked = self.workshop.picked.as_ref().and_then(|f| self.library.find(f));
+        self.workshop.sure = false;
+        match what {
+            Own::New => {
+                let mut plan = Plan::fresh();
+                let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_millis() as u32);
+                (plan.name, plan.by, plan.scatter.seed) = (a_name(seed), self.settings.maker.clone(), seed % SEEDS);
+                self.draw_on(plan, None, now);
+            }
+            Own::Paste => match self.clipboard.get().filter(|t| !t.trim().is_empty()) {
+                Some(text) => self.take_in(&text),
+                None => self.workshop.say("There is no text on the clipboard. Copy a code first."),
+            },
+            Own::Remix(i) => {
+                if let Some(l) = self.levels.get(i) {
+                    let mut plan = Plan::from_level(l);
+                    plan.by.clone_from(&self.settings.maker);
+                    plan.name = format!("{} again", plan.name);
+                    self.draw_on(plan, None, now);
+                    // It is worth keeping as it is.
+                    if let Some(b) = &mut self.builder {
+                        b.unsaved = true;
+                    }
+                }
+            }
+            Own::Folder => self.show_folder(self.library.folder().map(std::path::Path::to_path_buf)),
+            Own::Pick(i) => {
+                self.workshop.picked = self.library.levels.get(i).map(|k| k.file.clone());
+                self.menu.turn_to(0);
+            }
+            Own::Play => {
+                if let Some(k) = picked {
+                    let trying = Trying { drawing: false, practice: false, run: k.plan.finish.as_ref().map(|f| f.tape.clone()), beat: k.cleared };
+                    let level = k.level.clone();
+                    (self.run, self.trying) = (None, Some(trying));
+                    self.enter(level, self.levels.len(), HEARTS, Mods::default(), now);
+                }
+            }
+            Own::Draw => {
+                if let Some(k) = picked {
+                    let (plan, file) = (k.plan.clone(), k.file.clone());
+                    self.draw_on(plan, Some(file), now);
+                }
+            }
+            Own::Copy => {
+                if let Some(k) = picked {
+                    let mut plan = k.plan.clone();
+                    plan.name = format!("{} copy", plan.name);
+                    match self.library.keep(None, &plan) {
+                        Ok(file) => {
+                            (self.workshop.picked, self.workshop.page) = (Some(file), 0);
+                            self.workshop.say("This is the copy.");
+                        }
+                        Err(e) => self.workshop.say(e),
+                    }
+                }
+            }
+            Own::Code => {
+                if let Some(k) = picked {
+                    let words = match code::share(&k.plan) {
+                        Ok(code) if self.clipboard.set(&code) => format!("Copied, {} letters. Paste it anywhere.", code.len()),
+                        Ok(_) => "The clipboard is busy. Try again.".into(),
+                        Err(e) => e,
+                    };
+                    self.workshop.say(words);
+                }
+            }
+            Own::Bin => {
+                self.workshop.sure = true;
+                self.menu.turn_to(0);
+            }
+            Own::ReallyBin => {
+                if let Some(f) = self.workshop.picked.take()
+                    && self.library.remove(&f)
+                {
+                    self.workshop.say("Gone. It is in the folder called removed, if you want it back.");
+                }
+                self.menu.turn_to(0);
+            }
+            Own::Unpick => {
+                self.workshop.picked = None;
+                self.menu.turn_to(0);
+            }
+            Own::Turn(by) => {
+                let last = self.library.levels.len().saturating_sub(1) / A_PAGE;
+                self.workshop.page = (self.workshop.page as i32 + by).clamp(0, last as i32) as usize;
+            }
+        }
+    }
+
+    /// Opens the folder with the player's levels in the system's own window.
+    fn show_folder(&self, folder: Option<std::path::PathBuf>) {
+        let Some(folder) = folder else { return };
+        let with = if cfg!(windows) { "explorer" } else { "xdg-open" };
+        if let Err(e) = std::process::Command::new(with).arg(folder).spawn() {
+            log::warn!("the folder could not be opened: {e}");
+        }
     }
 
     pub fn start_trial(&mut self, index: usize, now: Instant) {
@@ -506,13 +797,22 @@ impl App {
             return;
         }
         let level = play.level().clone();
-        let medals = self.medals[&level.id];
-        let old = self.records.best(&level.id);
-        let (medal, words) = verdict(ticks, old, &medals);
+        let own = self.trying.as_ref();
+        let medals = match own {
+            Some(t) => t.beat.filter(|_| !t.practice).map(Medals::against),
+            None => Some(self.medals[&level.id]),
+        };
+        let old = if own.is_some_and(|t| t.drawing) { own.and_then(|t| t.beat) } else { self.records.best(&level.id) };
+        let (medal, mut words) = verdict(ticks, old, medals.as_ref());
+        // The game keeps no times of a level that is still being drawn: the best run goes with the level itself.
+        let (practice, drawing) = own.map_or((false, false), |t| (t.practice, t.drawing));
+        if practice {
+            words = "From the middle of the level,\nso it does not count.".into();
+        }
         if let Some(best) = &self.rivals.best {
             photo.race("Your best", best, 0);
         }
-        if let Some(author) = &self.rivals.author {
+        if let (Some(author), Some(medals)) = (&self.rivals.author, &medals) {
             // Nobody has driven the medal times, so the author sets off that much later.
             let late = |m: Medal| medals.time(m) as i64 - author.ticks() as i64;
             for m in Medal::ALL.into_iter().filter(|m| medal.is_none_or(|won| *m >= won) && *m != Medal::Bronze) {
@@ -520,7 +820,26 @@ impl App {
             }
         }
         // A bot's time is not the player's.
-        if play.bot.is_none() && self.records.submit(&level.id, ticks) {
+        let by_hand = play.bot.is_none() && !practice;
+        if by_hand && drawing {
+            if let (Some(b), Some(t)) = (&mut self.builder, &mut self.trying) {
+                b.finished(&play.attempt.tape, ticks);
+                if t.beat.is_none_or(|b| ticks < b) {
+                    (t.beat, t.run) = (Some(ticks), Some(Arc::new(play.attempt.tape.clone())));
+                }
+            }
+        } else if by_hand && self.records.submit(&level.id, ticks) {
+            // Nobody had been to the end of it before, so this is what others have to beat.
+            if self.trying.as_ref().is_some_and(|t| t.beat.is_none())
+                && let Some(k) = self.library.levels.iter().find(|k| k.level.id == level.id)
+            {
+                let (file, mut plan) = (k.file.clone(), k.plan.clone());
+                if plan.finished_by(&play.attempt.tape).is_some()
+                    && let Err(e) = self.library.keep(Some(&file), &plan)
+                {
+                    log::warn!("the run could not be kept: {e}");
+                }
+            }
             self.shelf.keep_records(&self.records);
             self.ghosts.keep(&level, &play.attempt.tape);
             self.shelf.keep_ghosts(&self.ghosts);
@@ -582,6 +901,8 @@ impl App {
                 }
                 self.pause(false, now);
             }
+            Do::Leave if self.is_drawing() => self.back_to_drawing(now),
+            Do::Leave if self.trying.is_some() => self.open(Page::Workshop),
             Do::Leave => {
                 let course = self.play.as_ref().is_some_and(|p| p.level().is_course());
                 self.open(match self.run {
@@ -612,6 +933,7 @@ impl App {
                 self.settings.bindings = Default::default();
                 self.shelf.keep_settings(&self.settings);
             }
+            Do::Own(what) => self.own(what, now),
         }
     }
 
@@ -634,6 +956,28 @@ impl App {
                     self.records.submit(&l.id, [m.time(Medal::Silver), m.time(Medal::Gold), m.time(Medal::Author)][i % 3]);
                 }
                 self.open(Page::Carnival);
+            }
+            "workshop" | "workshop-card" => {
+                self.read_library();
+                for i in [0, 9, 16, 23, 33, 40, 48] {
+                    let mut plan = Plan::from_level(&self.levels[i]);
+                    plan.by = if i % 2 == 0 { "Tony".into() } else { String::new() };
+                    let _ = self.library.keep(None, &plan);
+                }
+                self.open(Page::Workshop);
+                if page.ends_with("card") {
+                    self.own(Own::Pick(2), now);
+                }
+            }
+            "remix" => self.open(Page::Remix),
+            // The builder with a level in it, or one of its pages: builder, builder-about, builder09-race.
+            _ if page.starts_with("builder") => {
+                let (id, what) = page[7..].split_once('-').unwrap_or((&page[7..], ""));
+                let plan = self.levels.iter().find(|l| l.id == id).map_or_else(Plan::fresh, |l| Plan::from_level(l));
+                self.draw_on(plan, None, now);
+                if let Some(b) = &mut self.builder {
+                    b.show(what);
+                }
             }
             "settings" => self.open(Page::Settings),
             "controls" => self.open(Page::Controls),
@@ -711,8 +1055,16 @@ impl App {
                 self.open(Page::Level);
                 self.pause(true, now);
             }
-            Page::Difficulty | Page::Levels | Page::Carnival | Page::Settings | Page::Complete => self.open(Page::Main),
-            Page::Main | Page::Story | Page::Outro => {}
+            Page::Settings if self.builder.is_some() => {
+                self.open(Page::Builder);
+                if let Some(b) = &mut self.builder {
+                    b.come_back(&self.art, now);
+                }
+            }
+            Page::Workshop if self.workshop.picked.is_some() => self.own(Own::Unpick, now),
+            Page::Remix => self.open(Page::Workshop),
+            Page::Difficulty | Page::Levels | Page::Carnival | Page::Settings | Page::Complete | Page::Workshop => self.open(Page::Main),
+            Page::Main | Page::Story | Page::Outro | Page::Builder => {}
         }
     }
 
@@ -726,6 +1078,17 @@ impl App {
                 self.settings.show_fps = !self.settings.show_fps;
                 self.shelf.keep_settings(&self.settings);
             }
+            if h.what == What::Close {
+                self.keep_drawing();
+            }
+            if h.what == What::Key(KeyCode::Tab, true) && self.page == Page::Level && self.is_drawing() {
+                self.back_to_drawing(now);
+                continue;
+            }
+            if h.what == What::Dropped && !self.is_playing() {
+                self.take_dropped();
+                continue;
+            }
             self.queue.push_back(h);
         }
         if let Some(r) = self.coming.as_ref().and_then(|c| c.try_recv().ok()) {
@@ -736,6 +1099,8 @@ impl App {
             if self.is_playing() {
                 let Some(p) = &mut self.play else { break };
                 match p.advance(now, &mut self.queue, &mut self.hands, &self.settings.bindings, &mut self.audio) {
+                    // Between drawing and trying there is nothing to press but one key.
+                    Some(Signal::Pause) if self.is_drawing() => self.back_to_drawing(now),
                     Some(Signal::Pause) => self.pause(true, now),
                     Some(Signal::Finished) => self.finished(),
                     None => break,
@@ -746,6 +1111,19 @@ impl App {
             self.hear(h, now, area);
         }
         self.audio.set_heat(self.heat());
+        self.workshop.animate(dt);
+        if self.page == Page::Builder
+            && let Some(b) = &mut self.builder
+        {
+            b.animate(dt, &mut Desk { audio: &mut self.audio, clipboard: &mut self.clipboard, art: &self.art, now });
+            if let Some(quads) = b.take_upload() {
+                self.orders.scenery = Some(quads);
+            }
+            self.audio.set_music(Some(BIOMES[b.plan.biome].key));
+            if b.wants_keeping() {
+                self.keep_drawing();
+            }
+        }
         if matches!(self.page, Page::Level | Page::Review) && !self.paused {
             self.animate(dt, now);
         }
@@ -775,7 +1153,9 @@ impl App {
             What::Pad(_, down) | What::Click(down) => down,
             _ => false,
         };
-        if let Some(outro) = &mut self.outro {
+        if self.page == Page::Builder {
+            self.hear_builder(&h, now, area);
+        } else if let Some(outro) = &mut self.outro {
             if pressed && outro.press() {
                 self.open(Page::Complete);
             }
@@ -798,6 +1178,28 @@ impl App {
                 Some(Ask::Back) => self.back(now),
                 _ => {}
             }
+        }
+    }
+
+    fn hear_builder(&mut self, h: &Happened, now: Instant, area: (f32, f32, f32, f32)) {
+        let Some(b) = &mut self.builder else { return };
+        let mut desk = Desk { audio: &mut self.audio, clipboard: &mut self.clipboard, art: &self.art, now };
+        match b.hear(h, area, &mut desk) {
+            None => {}
+            Some(Wish::Play(from)) => self.try_out(from, now),
+            Some(Wish::Leave) => self.leave_drawing(),
+            Some(Wish::Settings) => self.open(Page::Settings),
+            Some(Wish::Export) => {
+                let done = self.library.export(&b.plan);
+                b.tell(match done {
+                    Ok(path) => format!("Saved as {}", path.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned())),
+                    Err(e) => e,
+                });
+            }
+            Some(Wish::Folder) => match self.library.shared() {
+                Some(folder) => self.show_folder(Some(folder)),
+                None => b.tell("There is nothing in it yet. Save one first.".into()),
+            },
         }
     }
 
@@ -861,8 +1263,20 @@ impl App {
             self.draw_level(now);
         }
         // Neither is worth asking every frame of a level.
-        let carnival_open = matches!(self.page, Page::Main | Page::Complete) && self.carnival_is_open();
+        let carnival_open = matches!(self.page, Page::Main | Page::Complete | Page::Remix) && self.carnival_is_open();
         let more = self.results.is_some() && self.play.as_ref().is_some_and(|p| self.may_go_to(p.index + 1));
+        if self.page == Page::Builder
+            && let Some(b) = &mut self.builder
+        {
+            let (keys, on_pad) = (&self.settings.bindings, self.hands.on_pad);
+            b.draw(&mut self.canvas, &mut self.text, &self.art, now, &|words| signed(words, keys, on_pad));
+            self.camera = b.camera();
+        }
+        let leave = match &self.trying {
+            Some(t) if t.drawing => "Keep drawing",
+            Some(_) => "My levels",
+            None => "Levels",
+        };
         let mut pen = Pen { canvas: &mut self.canvas, text: &mut self.text, art: &self.art, menu: &mut self.menu };
         pen.canvas.in_world(false);
         match self.page {
@@ -906,7 +1320,13 @@ impl App {
                     gifts::page(&mut pen, giving, &told, now);
                 }
             }
-            Page::Outro => {}
+            Page::Workshop => workshop::page(&mut pen, &mut self.workshop, &self.library, &self.records),
+            Page::Remix => {
+                // Nothing is given away that has not been opened yet.
+                let courses = if carnival_open { self.levels.len() } else { self.carnival };
+                workshop::remix(&mut pen, &self.levels[..courses]);
+            }
+            Page::Outro | Page::Builder => {}
             Page::Complete => {
                 if let Some(run) = &self.run {
                     let gifts = gifts(&self.story, run);
@@ -916,12 +1336,13 @@ impl App {
             }
             Page::Level if self.paused => {
                 if let Some(play) = &self.play {
-                    pages::pause_menu(&mut pen, play.level(), self.run.is_some(), self.audio.song());
+                    let leave = if self.run.is_some() { "Save and quit" } else if self.trying.is_some() { leave } else { "Quit to menu" };
+                    pages::pause_menu(&mut pen, play.level(), leave, self.audio.song());
                 }
             }
             Page::Level => {
                 if let Some(r) = &self.results {
-                    pages::results(&mut pen, r, more);
+                    pages::results(&mut pen, r, more, leave);
                 } else if let (Some(_), Some(run)) = (&self.photo, &self.run)
                     && let Some(take) = run.tape.last()
                 {
@@ -969,14 +1390,7 @@ impl App {
         let (camera, far) = self.look(play, t);
         self.camera = camera;
         let (b, on_pad) = (&self.settings.bindings, self.hands.on_pad);
-        let sign = |words: &str| {
-            let moves = if on_pad { "Left stick".into() } else { format!("{} / {}", b.short(Act::Left, false), b.short(Act::Right, false)) };
-            words
-                .replace("{move}", &moves)
-                .replace("{jump}", &b.short(Act::Jump, on_pad))
-                .replace("{kick}", &b.short(Act::Kick, on_pad))
-                .replace("{restart}", &b.short(Act::Restart, on_pad))
-        };
+        let sign = |words: &str| signed(words, b, on_pad);
         let span = (SCREEN.0 / camera.zoom, SCREEN.1 / camera.zoom);
         let mut view = View { canvas: &mut self.canvas, text: &mut self.text, art: &self.art, corner: (camera.x, camera.y), span, far };
         view.world(play, &self.scenery, t, &sign);
@@ -1007,11 +1421,26 @@ impl App {
             return;
         }
         let level = play.level();
-        let trial = self.run.is_none().then(|| (&self.medals[&level.id], self.records.best(&level.id)));
+        let medals = self.medals_of(level);
+        let best = match &self.trying {
+            Some(t) if t.drawing => t.beat.filter(|_| !t.practice),
+            _ => self.records.best(&level.id),
+        };
+        let trial = self.run.is_none().then_some((medals.as_ref(), best));
         let story = self.run.as_ref().map(|r| (r.gifts.as_slice(), r.ticks() + (play.lost + play.sim.ticks) as u64));
         timing(&mut self.canvas, play);
         hud.draw(&mut self.canvas, &mut self.text, &self.art, &play.sim, trial, story);
     }
+}
+
+/// What a sign says, with the names of the controls in it.
+fn signed(words: &str, b: &Bindings, on_pad: bool) -> String {
+    let moves = if on_pad { "Left stick".into() } else { format!("{} / {}", b.short(Act::Left, false), b.short(Act::Right, false)) };
+    words
+        .replace("{move}", &moves)
+        .replace("{jump}", &b.short(Act::Jump, on_pad))
+        .replace("{kick}", &b.short(Act::Kick, on_pad))
+        .replace("{restart}", &b.short(Act::Restart, on_pad))
 }
 
 /// How many gifts have been given by the time this level is played.

@@ -2,6 +2,7 @@
 //! stump or an urn, instead of as land. It is only a picture. To the rules it is a tile like any other.
 
 use super::biome::{BIOMES, of};
+use crate::chance;
 use crate::sim::level::{Level, Material};
 use std::collections::BTreeMap;
 
@@ -23,6 +24,9 @@ fn is_lone(level: &Level, x: i32, y: i32) -> bool {
 
 /// What to draw for each lone block. They take turns from left to right, so neighbours differ, and each
 /// level starts with a different one. The same level always comes out the same.
+///
+/// In a level made in the builder nobody waits for a turn, or drawing one block would change all the others. What each
+/// is goes by where it stands, and by the same number that scatters the plants.
 pub fn lone_blocks(level: &Level) -> BTreeMap<(i32, i32), &'static str> {
     let kinds = BIOMES[of(level)].blocks;
     let mut turn = level.id.bytes().fold(0usize, |n, b| n.wrapping_mul(31).wrapping_add(b as usize));
@@ -32,9 +36,14 @@ pub fn lone_blocks(level: &Level) -> BTreeMap<(i32, i32), &'static str> {
         let kinds = match level.cell(x, y).map(|c| c.material) {
             Some(Material::Rock) => kinds[0],
             Some(Material::Wood) => kinds[1],
-            // Rainbow does something to a launch, so it always looks like rainbow.
+            // Rainbow does something to a launch and bedrock to a blink, so they always look like what they are.
             _ => continue,
         };
+        if let Some(s) = level.scatter {
+            let one = chance::at(x, y, s.seed.wrapping_mul(31).wrapping_add(6)) * kinds.len() as f32;
+            found.insert((x, y), kinds[(one as usize).min(kinds.len() - 1)]);
+            continue;
+        }
         if kinds[turn % kinds.len()] == last {
             turn += 1;
         }
@@ -69,6 +78,7 @@ mod tests {
         assert_eq!(found("up45 6 10 2\nrock 5 9 1 1"), [], "the foot of a slope");
         assert_eq!(found("pool 6 10 3 2\nrock 5 9 1 1"), [], "beside a pool");
         assert_eq!(found("rainbow 5 9 1 1"), [], "rainbow");
+        assert_eq!(found("bedrock 5 9 1 1"), [], "bedrock");
         assert_eq!(found("rock 5 9 1 1\nprop log 5.5 9"), [], "something stands on it");
     }
 
@@ -83,6 +93,31 @@ mod tests {
             n += blocks.len();
         }
         assert!(n > 20, "only {n} lone blocks");
+    }
+
+    /// In a level made in the builder a block stays what it is while others come and go, whatever the level is called by then.
+    #[test]
+    fn blocks_drawn_by_hand_keep_their_pictures() {
+        let of = |id: &str, seed: u32, rows: &str| {
+            let text = format!("biome pinelight\nscatter {seed}\nsize 90 20\nrock 0 10 90 10\n{rows}");
+            lone_blocks(&Level::parse(id, &text).unwrap())
+        };
+        let row: String = (1..40).map(|i| format!("{} {} 9 1 1\n", ["rock", "wood"][i % 2], i * 2 + 4)).collect();
+        let was = of("my1", 7, &row);
+        assert_eq!(was.len(), 39);
+        for (at, name) in of("my2", 7, &format!("{row}rock 3 9 1 1\ncut 40 9 1 1")) {
+            assert!(at == (3, 9) || was[&at] == name, "the one at {at:?}");
+        }
+        assert_ne!(of("my1", 8, &row), was, "another seed");
+        // Rock and wood each have kinds of their own, and none of them never turns up.
+        for material in 0..2 {
+            let mut kinds: Vec<_> = (0..9).flat_map(|seed| of("my1", seed, &row)).filter(|(at, _)| (at.0 / 2 % 2) as usize == material).map(|b| b.1).collect();
+            kinds.sort();
+            kinds.dedup();
+            let mut all = BIOMES[0].blocks[material].to_vec();
+            all.sort();
+            assert_eq!(kinds, all);
+        }
     }
 
     /// What you see is what you run into: flat along the top, and out to both sides.

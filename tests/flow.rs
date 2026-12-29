@@ -378,7 +378,7 @@ fn the_carnival_opens_after_the_story_and_act_by_act() {
     assert!(!p.app.carnival_is_open());
     (0..2).for_each(|_| p.tap(K::ArrowDown));
     p.tap(K::Enter);
-    assert_eq!(p.app.page, Page::Settings, "nothing about a carnival in the menu yet");
+    assert_eq!(p.app.page, Page::Workshop, "nothing about a carnival in the menu yet");
 
     // One of the first act is finished, so the second is not open.
     let saves = Saves::after_the_story("acts", &[3]);

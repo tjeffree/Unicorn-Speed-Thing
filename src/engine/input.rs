@@ -5,8 +5,9 @@ use crate::sim::Controls;
 use crate::sim::tape::STEPS;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 pub use winit::keyboard::KeyCode;
@@ -34,13 +35,25 @@ pub enum Button {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum What {
+    /// Pressed or let go. Holding a key down is one press.
     Key(KeyCode, bool),
+    /// A key held down, as often as Windows repeats it.
+    Again(KeyCode),
+    /// A letter typed, right after the key that did it. It repeats along with the key.
+    Char(char),
     Pad(Button, bool),
     /// The left stick: right and down are positive.
     Stick(f32, f32),
     /// In window pixels.
     Mouse(f32, f32),
+    /// The left button.
     Click(bool),
+    Right(bool),
+    Middle(bool),
+    /// The mouse wheel, in notches: right and down are positive, down being towards whoever turns it.
+    Wheel(f32, f32),
+    /// Files were dropped on the window. [`dropped`] says which.
+    Dropped,
     Focus(bool),
     Resize(u32, u32),
     Close,
@@ -50,6 +63,25 @@ pub enum What {
 pub struct Happened {
     pub at: Instant,
     pub what: What,
+}
+
+/// Files dropped on the window that nobody has asked about yet. An event has no room for a path.
+static DROPPED: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+/// Puts a file dropped on the window where [`dropped`] finds it. [`What::Dropped`] comes after it.
+pub fn drop_file(path: PathBuf) {
+    DROPPED.lock().unwrap_or_else(PoisonError::into_inner).push(path);
+}
+
+/// Takes every file dropped since last asked. Several dropped together come with an event each, so for the later ones
+/// there may be nothing left. They wait however long it takes: whoever begins to listen should empty it first.
+pub fn dropped() -> Vec<PathBuf> {
+    std::mem::take(&mut *DROPPED.lock().unwrap_or_else(PoisonError::into_inner))
+}
+
+/// The letters in what a key press typed. Enter, Tab and the like come as control characters, which are no letters.
+pub fn letters(text: &str) -> impl Iterator<Item = char> + '_ {
+    text.chars().filter(|c| !c.is_control())
 }
 
 /// The things a player can do in a level.
@@ -553,6 +585,51 @@ mod tests {
             assert_eq!(hands(&[What::Stick(x, y)]).take().x, 1.0, "{degrees} degrees off level");
         }
         assert_eq!(hands(&[What::Stick(-1.0, 0.0)]).take().x, -1.0);
+    }
+
+    /// What only the level builder listens to goes unnoticed in a level: nothing is let go of, pressed or forgotten.
+    #[test]
+    fn typing_and_the_mouse_do_not_disturb_what_is_held() {
+        let held = [What::Key(KeyCode::KeyD, true), What::Key(KeyCode::Space, true)];
+        let others = [
+            What::Again(KeyCode::KeyA),
+            What::Again(KeyCode::Space),
+            What::Again(KeyCode::KeyR),
+            What::Again(KeyCode::Escape),
+            What::Char('a'),
+            What::Right(true),
+            What::Right(false),
+            What::Middle(true),
+            What::Middle(false),
+            What::Wheel(0.0, 1.0),
+            What::Dropped,
+        ];
+        let mut h = hands(&held);
+        h.take();
+        (h.on_pad, h.stale) = (true, true);
+        others.iter().for_each(|e| h.feel(*e, &Bindings::default()));
+        assert!(h.on_pad && h.stale && !h.restart && !h.pause);
+        assert_eq!(h.take(), Controls { x: 1.0, jump: true, ..Controls::default() });
+    }
+
+    #[test]
+    fn only_letters_are_typed() {
+        let typed = |s: &str| letters(s).collect::<String>();
+        assert_eq!(typed("a"), "a");
+        assert_eq!(typed(" "), " ");
+        // An accent that does not fit the next letter comes together with it.
+        assert_eq!(typed("\u{b4}x"), "\u{b4}x");
+        for control in ["\r", "\t", "\u{8}", "\u{1b}", "\u{7f}", "\u{3}"] {
+            assert_eq!(typed(control), "", "{control:?}");
+        }
+    }
+
+    #[test]
+    fn dropped_files_are_handed_over_once() {
+        let files = [PathBuf::from("one.lvl"), PathBuf::from("two.lvl")];
+        files.iter().cloned().for_each(drop_file);
+        assert_eq!(dropped(), files);
+        assert!(dropped().is_empty());
     }
 
     #[test]

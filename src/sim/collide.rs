@@ -14,6 +14,8 @@ const FACE_ON: f64 = 0.99998;
 /// The gap kept between the body and whatever it rests against.
 pub const MARGIN: f64 = 0.08;
 const MIN_DEPTH: f64 = MARGIN * 0.05;
+/// Whatever the body only just touches is not in the way of a blink.
+const GRAZE: f64 = 0.01;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Rect {
@@ -350,6 +352,27 @@ impl Space<'_> {
         let mut hit = false;
         self.each(body, |_, p| hit |= reaches(body, V2::ZERO, p).is_some());
         hit
+    }
+
+    /// Whether bedrock is in the way of a blink from one place to another, the body being in the first and then in the
+    /// second.
+    ///
+    /// The two are a little to the side of each other. What is between them has to be clear over the whole width of both,
+    /// from the head of the lower one to the feet of the upper one, so there is no slipping past the end of a ceiling.
+    /// Beside the body itself, at either end, only the straight way there counts: a slope may rise in front of whoever
+    /// stands on it, or fall away in front of whoever lands on it.
+    pub fn bars(&self, from: &Rect, to: &Rect) -> bool {
+        let both = from.join(to);
+        let between = Rect { min: V2::new(both.min.x, from.max.y.min(to.max.y)), max: V2::new(both.max.x, from.min.y.max(to.min.y)) };
+        let (body, between) = (from.grow(-GRAZE), between.grow(-GRAZE));
+        let apart = between.min.y < between.max.y;
+        let mut met = false;
+        self.each(&both, |on, p| {
+            if matches!(on, Collider::Tile(x, y) if self.level.is_bedrock(x, y)) {
+                met |= reaches(&body, to.min - from.min, p).is_some() || apart && reaches(&between, V2::ZERO, p).is_some();
+            }
+        });
+        met
     }
 
     /// Tries to move `body` by `motion`: frees it if it is stuck, moves until something is in the

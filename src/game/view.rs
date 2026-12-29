@@ -130,25 +130,27 @@ impl Scenery {
         let props = 0..c.quads.len() as u32;
         let sheet = |name: &str| art.get(&format!("biomes/{biome}/terrain_{name}"));
         let (rock, wood, pool) = (sheet("rock"), sheet("wood"), art.get("shared/pool"));
-        let rubber = art.get("shared/terrain_rubber");
-        let bow = art.find(&format!("biomes/{biome}/terrain_rainbow"));
+        let (rubber, bedrock) = (art.get("shared/terrain_rubber"), sheet("bedrock"));
+        // Only the last biome has any of its own, but in the builder it can be put anywhere.
+        let bow = art.get("biomes/rainbow/terrain_rainbow");
         let mut columns = vec![props.end];
-        let inside = if far.is_some() { insides(art, biome) } else { [Colour::WHITE; 5] };
+        let inside = if far.is_some() { insides(art, biome) } else { [Colour::WHITE; 6] };
         let of_sheet = |material: Material, id: u16| {
             let sheet = match material {
                 Material::Rock => rock,
                 Material::Wood => wood,
                 // One row of its own.
                 Material::Pool => pool,
-                Material::Rainbow => bow.unwrap_or(rock),
+                Material::Rainbow => bow,
                 Material::Rubber => rubber,
+                Material::Bedrock => bedrock,
             };
             sheet.part(id % 8 * 64, id / 8 * 64, 64, 64)
         };
         let picture = |x: i32, y: i32| {
             let cell = ground.cell(x, y)?;
             let id = ground.tile_id(x, y) as u16;
-            Some(of_sheet(cell.material, id))
+            Some(of_sheet(cell.material, if cell.material == Material::Bedrock { other_stones(id, x, y) } else { id }))
         };
         for x in 0..level.w {
             if far.is_some() {
@@ -190,12 +192,23 @@ impl Scenery {
     }
 }
 
-/// The colour of the middle of each material, in the order of [`Material`].
-pub fn insides(art: &Art, biome: &str) -> [Colour; 5] {
+/// Where a sheet of bedrock has other versions of the tiles there are most of, or its stones would make a pattern.
+/// `tools/make/make_bedrock.py` has the same list.
+const MORE_STONES: [(u16, &[u16]); 7] = [(9, &[58, 59, 60]), (1, &[61, 62]), (17, &[63, 68]), (25, &[69, 70]), (8, &[54]), (10, &[55]), (11, &[71])];
+
+/// One of the versions of a tile of bedrock, and always the same one in the same place.
+fn other_stones(id: u16, x: i32, y: i32) -> u16 {
+    let more = MORE_STONES.iter().find(|m| m.0 == id).map_or(&[][..], |m| m.1);
+    let one = (chance::at(x, y, 7) * (more.len() + 1) as f32) as usize;
+    one.checked_sub(1).and_then(|i| more.get(i)).copied().unwrap_or(id)
+}
+
+/// The colour of the middle of each material, in the order of [`Material`]. Bedrock is rock with stones in it.
+pub fn insides(art: &Art, biome: &str) -> [Colour; 6] {
     let middle = |name: &str| art.average(&art.get(name).part(64, 64, 64, 64));
     let ground = |name: &str| middle(&format!("biomes/{biome}/terrain_{name}"));
     let pool = art.average(&art.get("shared/pool").part(0, 0, 64, 64));
-    [ground("rock"), ground("wood"), pool, ground("rock"), middle("shared/terrain_rubber")]
+    [ground("rock"), ground("wood"), pool, ground("rock"), middle("shared/terrain_rubber"), ground("rock")]
 }
 
 /// A number that looks random and is always the same for the same place in line.
@@ -271,7 +284,7 @@ impl View<'_> {
         self.canvas.vivid(false);
     }
 
-    fn air(&mut self, air: &super::biome::Air, time: f32) {
+    pub(super) fn air(&mut self, air: &super::biome::Air, time: f32) {
         const BOX: (f32, f32) = (2200.0, 1200.0);
         let s = self.art.get(air.picture);
         // A box of specks around the camera. Leaving one side is coming in at the other.
@@ -289,7 +302,7 @@ impl View<'_> {
         }
     }
 
-    fn wind(&mut self, w: &Wind, time: f32) {
+    pub(super) fn wind(&mut self, w: &Wind, time: f32) {
         let area = Area::new(w.x as f32 * TILE, w.y as f32 * TILE, w.w as f32 * TILE, w.h as f32 * TILE);
         if !self.sees(area.grow(200.0)) {
             return;
@@ -318,7 +331,7 @@ impl View<'_> {
         }
     }
 
-    fn eyes(&mut self, play: &Play, t: f64) {
+    pub(super) fn eyes(&mut self, play: &Play, t: f64) {
         let level = play.level().clone();
         if level.eyes.is_empty() {
             return;
@@ -336,7 +349,7 @@ impl View<'_> {
         }
     }
 
-    fn signs(&mut self, play: &Play, level: &Level, sign: &dyn Fn(&str) -> String) {
+    pub(super) fn signs(&mut self, play: &Play, level: &Level, sign: &dyn Fn(&str) -> String) {
         for (x, y, way) in &level.arrows {
             let s = self.art.get(&format!("shared/sign_{way}"));
             self.centred(&s, *x as f32 * TILE + 32.0, *y as f32 * TILE - 26.0, 1.0, Colour::WHITE);
@@ -362,7 +375,7 @@ impl View<'_> {
 
     /// The goal, or the shaft of light over it. The goal keeps perfectly still: its edge is the
     /// finishing line.
-    fn goal(&mut self, level: &Level, time: f32, light: bool) {
+    pub(super) fn goal(&mut self, level: &Level, time: f32, light: bool) {
         let (x, y) = (level.goal.0 as f32 * TILE + 32.0, level.goal.1 as f32 * TILE - 64.0);
         if light {
             let wave = (time / 2.4 * TAU).sin();
@@ -375,7 +388,7 @@ impl View<'_> {
         }
     }
 
-    fn passing(&mut self, play: &Play) {
+    pub(super) fn passing(&mut self, play: &Play) {
         for e in &play.effects {
             match &e.what {
                 Passing::Splat(at) => {
@@ -403,7 +416,7 @@ impl View<'_> {
         }
     }
 
-    fn gadgets(&mut self, play: &Play, level: &Level, thorns: &[&str], time: f32, t: f64) {
+    pub(super) fn gadgets(&mut self, play: &Play, level: &Level, thorns: &[&str], time: f32, t: f64) {
         let g = &play.sim.gadgets;
         // By the level's own clock, so that every attempt looks the same: 0.28 s each.
         let flicker = (play.sim.ticks / 67 % 2) as u16;
@@ -572,7 +585,7 @@ pub fn unicorn(art: &Art, pose: Pose, time: f32) -> Sprite {
 const LAYERS: [(&str, f32, f32); 3] = [("far", 0.12, 0.05), ("mid", 0.28, 0.09), ("near", 0.5, 0.13)];
 const LAYER_HEIGHT: f32 = 1600.0;
 /// How far down a level goes before the nearest layer runs out.
-const BACKDROP_FALL: f32 = (LAYER_HEIGHT - SCREEN.1) / LAYERS[2].2;
+pub(super) const BACKDROP_FALL: f32 = (LAYER_HEIGHT - SCREEN.1) / LAYERS[2].2;
 
 /// The sky and the layers in front of it. `corner` may not be further down than [`BACKDROP_FALL`].
 pub fn backdrop(canvas: &mut Canvas, art: &Art, biome: &str, corner: (f32, f32), fade: f32) {
@@ -722,6 +735,36 @@ mod tests {
         let at = with.iter().zip(&bare).position(|(a, b)| a != b).unwrap();
         assert_eq!(with.remove(at).0, [5.5 * TILE, 9.5 * TILE]);
         assert_eq!(with, bare);
+    }
+
+    /// Bedrock is the biome's own rock, so that they go together, but every tile of it can be told from one of rock.
+    #[test]
+    fn every_biome_has_bedrock_that_is_its_rock_with_stones_in_it() {
+        let art = Art::load();
+        // Floors one tile thick are deeper than those of rock.
+        let thin = [6, 24, 25, 26];
+        for biome in &BIOMES {
+            let [rock, bedrock] = ["rock", "bedrock"].map(|m| art.get(&format!("biomes/{}/terrain_{m}", biome.key)));
+            assert_eq!((bedrock.w(), bedrock.h()), (512.0, 640.0), "{}", biome.key);
+            let tile = |s: &Sprite, id: u16| s.part(id % 8 * 64, id / 8 * 64, 64, 64);
+            // With air on any of the four sides or none, and every version of those there is.
+            let plain = [9, 1, 10, 2, 17, 25, 18, 26, 8, 0, 11, 3, 16, 24, 19, 6];
+            let more = MORE_STONES.iter().flat_map(|m| m.1.iter().map(|to| (m.0, *to)));
+            for (id, to) in plain.map(|id| (id, id)).into_iter().chain(more) {
+                let (a, b) = (tile(&rock, id), tile(&bedrock, to));
+                let light = |s: &Sprite, x: u16, y: u16| {
+                    let c = art.average(&s.part(x, y, 2, 2));
+                    c.0 + c.1 + c.2
+                };
+                let mut other = 0;
+                for (x, y) in (0..64).step_by(2).flat_map(|x| (0..64).step_by(2).map(move |y| (x, y))) {
+                    let [was, is] = [&a, &b].map(|s| art.alpha(s, x as u32, y as u32));
+                    assert!(was == is || thin.contains(&id), "{}, tile {to}: another outline", biome.key);
+                    other += (was != is || (light(&b, x, y) - light(&a, x, y)).abs() > 0.12) as i32;
+                }
+                assert!(other >= 12, "{}, tile {to}: {other} other pixels are not enough to see", biome.key);
+            }
+        }
     }
 
     /// Wherever a spike hangs, no daylight shows between it and the rock, nor through the crack as it shakes. And

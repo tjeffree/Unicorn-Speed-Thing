@@ -68,6 +68,7 @@ pub fn main_menu(p: Sheet, open: Option<&str>, carnival: bool) {
         let mut list = vec![
             ("Start", Do::Open(Page::Difficulty)),
             ("Time Trial", Do::Open(Page::Levels)),
+            ("Level Builder", Do::Open(Page::Workshop)),
             ("Settings", Do::Open(Page::Settings)),
             ("Quit", Do::Quit),
         ];
@@ -224,17 +225,17 @@ pub fn controls(p: Sheet, s: &Settings, waiting: Option<Act>) {
     });
 }
 
-pub fn pause_menu(p: Sheet, level: &Level, story: bool, song: Option<&str>) {
+pub fn pause_menu(p: Sheet, level: &Level, leave: &str, song: Option<&str>) {
     p.canvas.fill(Area::new(0.0, 0.0, SCREEN.0, SCREEN.1), SHADE.fade(0.6));
     p.in_the_middle(|p| {
         let y = p.words("Paused", 0.0, Style::new(48.0, Colour::WHITE)) + 6.0;
-        let title = format!("{}   {}", carnival::label(&level.id), level.name);
+        let title = carnival::title(level);
         let y = y + p.words(&title, y, Style::new(34.0, carnival::part(level).1).outlined(2.0)) + 24.0;
         let list = [
             ("Resume", Do::Resume),
             ("Restart level", Do::Restart),
             ("Settings", Do::Open(Page::Settings)),
-            (if story { "Save and quit" } else { "Quit to menu" }, Do::Leave),
+            (leave, Do::Leave),
         ];
         buttons(p, y, 380.0, 16.0, &list)
     });
@@ -244,7 +245,7 @@ pub fn pause_menu(p: Sheet, level: &Level, story: bool, song: Option<&str>) {
 }
 
 /// Along the bottom, so that it covers the ground and not the finish.
-pub fn results(p: Sheet, r: &Results, more: bool) {
+pub fn results(p: Sheet, r: &Results, more: bool, leave: &str) {
     let a = Area::new(300.0, 806.0, SCREEN.0 - 600.0, 246.0);
     p.panel(a);
     p.label(Area::new(a.x + 20.0, a.y + 18.0, 420.0, 80.0), &clock(r.ticks), Style::new(60.0, Colour::WHITE).even());
@@ -258,8 +259,8 @@ pub fn results(p: Sheet, r: &Results, more: bool) {
     if more {
         list.push(("Next", Do::Next));
     }
-    list.extend([("Where did the time go?", Do::Review), ("Levels", Do::Leave)]);
-    let widths: Vec<f32> = list.iter().map(|l| if l.1 == Do::Review { 460.0 } else { 200.0 }).collect();
+    list.extend([("Where did the time go?", Do::Review), (leave, Do::Leave)]);
+    let widths: Vec<f32> = list.iter().map(|l| if l.1 == Do::Review { 460.0 } else if l.0.len() > 8 { 300.0 } else { 200.0 }).collect();
     let gap = 16.0;
     let mut x = (SCREEN.0 - widths.iter().sum::<f32>() - gap * (list.len() - 1) as f32) / 2.0;
     for ((label, what), wide) in list.iter().zip(widths) {

@@ -103,6 +103,18 @@ struct Seen {
     crumbles: Vec<V2>,
 }
 
+type Dashes = Vec<[(f32, f32); 2]>;
+
+fn rings_of_light(level: &Level) -> Vec<Dashes> {
+    level.swings.iter().map(|s| dashes((s.rope * TILE) as f32)).collect()
+}
+
+/// How open each sign or eye of a new version of a level is: as it was, if it was there before. Shutting them all would make
+/// them flicker as the level is drawn.
+fn still_open<T: PartialEq>(new: &[T], old: &[T], open: &[f32]) -> Vec<f32> {
+    new.iter().map(|n| old.iter().zip(open).find(|o| o.0 == n).map_or(0.0, |o| *o.1)).collect()
+}
+
 /// What the tail feels when the unicorn is drawn at `at`.
 fn pull(sim: &Sim, at: V2) -> Pull {
     let p = &sim.player;
@@ -167,7 +179,7 @@ pub struct Play {
     /// Where the unicorn was when the tail last moved.
     tail_at: Pull,
     /// The ring each lantern catches in, as the ends of dashes round its middle.
-    pub rings_of_light: Vec<Vec<[(f32, f32); 2]>>,
+    pub rings_of_light: Vec<Dashes>,
     /// The player's health changed since the last frame.
     pub was_hurt: bool,
     pub restarted: bool,
@@ -201,7 +213,7 @@ impl Play {
             age: 0.0,
             hints: vec![0.0; level.hints.len()],
             eyes: vec![0.0; level.eyes.len()],
-            rings_of_light: level.swings.iter().map(|s| dashes((s.rope * TILE) as f32)).collect(),
+            rings_of_light: rings_of_light(&level),
             bot: None,
             lost: 0,
             was_hurt: false,
@@ -216,7 +228,11 @@ impl Play {
     }
 
     pub fn autoplay(&mut self, style: Style) {
-        self.bot = Some(Bot::new(&self.sim.level, style));
+        self.autoplay_by(Bot::new(&self.sim.level, style));
+    }
+
+    pub fn autoplay_by(&mut self, bot: Bot) {
+        self.bot = Some(bot);
         self.begin_again();
     }
 
@@ -254,6 +270,38 @@ impl Play {
         self.tail.restart(&self.tail_at);
         self.restarted = true;
         self.settle();
+    }
+
+    /// Puts another version of the level under the unicorn, for the builder. A run goes on from where it is: see
+    /// [`Sim::refit`]. If it has not begun yet, the unicorn waits at the start of the new level. The crowd still
+    /// watches the old one.
+    pub fn refit(&mut self, mut level: Arc<Level>) {
+        let old = self.sim.level.clone();
+        if self.bot.is_some() && level.ways.len() < old.ways.len() {
+            // Only bots look at waypoints, and the cautious one would look for one that is gone.
+            Arc::make_mut(&mut level).ways.clone_from(&old.ways);
+        }
+        self.hints = still_open(&level.hints, &old.hints, &self.hints);
+        self.eyes = still_open(&level.eyes, &old.eyes, &self.eyes);
+        self.rings_of_light = rings_of_light(&level);
+        if self.waiting {
+            self.sim.level = level;
+            self.begin_again();
+            let start = pull(&self.sim, self.sim.player.body.pos);
+            if start.at != self.tail_at.at {
+                self.tail_at = start;
+                self.tail.restart(&self.tail_at);
+            }
+            return self.settle();
+        }
+        self.sim.refit(level);
+        // The unicorn and the camera are on their way between two ticks and stay so. Gadgets are drawn as they are now.
+        let new = self.see();
+        let size = self.sim.level.size_px();
+        for seen in [&mut self.before, &mut self.after] {
+            let camera = seen.camera.clamp(HALF_SCREEN, size - HALF_SCREEN);
+            *seen = Seen { pos: seen.pos, camera, ..new.clone() };
+        }
     }
 
     /// Forgets the past, so nothing is drawn sliding in from where it used to be.
@@ -716,5 +764,316 @@ mod tests {
             let again = p.attempt.tape.play(&level, 5, &Mods::default(), |_| ());
             assert_eq!((again.ticks, again.player.body.pos, again.player.body.vel), (p.sim.ticks, p.sim.player.body.pos, p.sim.player.body.vel));
         }
+    }
+
+    // ------------------------------------------------------------ changing the level under a run
+
+    /// One of everything, on columns added at the far right, where nobody goes. They are read before the rest, so that
+    /// every gadget of the level itself has another number than before.
+    const ELSEWHERE: &str = "\
+        rock W 10 12 4\nwood W 5 3 1\nbramble W 10 2\nanemone W 10 2 30\nshard W 6\nspring W 10\ncrumble W 3 2\nwind W 2 3 3 up\n\
+        sparkle W 8\nspeed W 8\nbell W 7\nchime W 4 2\nswing W 8\nballoon W 8\ncannon W 8 45 0.8\npaper W 6 1 2\neye W 8\nhint W 10 Hello!\n";
+
+    fn with_more_elsewhere(id: &str, text: &str) -> Level {
+        let size = text.lines().find(|l| l.starts_with("size")).unwrap();
+        let [w, h] = [1, 2].map(|i| size.split_whitespace().nth(i).unwrap().parse::<i32>().unwrap());
+        // `W` is in the middle of the new columns.
+        let more: String = ELSEWHERE.lines().map(|l| l.trim().replacen(" W ", &format!(" {} ", w + 6), 1) + "\n").collect();
+        Level::parse(id, &text.replacen(size, &format!("size {} {h}\n{more}", w + 20), 1)).unwrap()
+    }
+
+    fn every_level() -> Vec<(&'static str, String)> {
+        let names = ["levels/", "courses/"].into_iter().flat_map(assets::names).filter(|n| n.ends_with(".lvl"));
+        names.map(|n| (crate::sim::level::id_of(n), assets::text(n).to_string())).collect()
+    }
+
+    /// Something is drawn or rubbed out at the far end of the level on every single tick, and the run is the same to the
+    /// last digit: nothing catches twice, no paper mends, no chime goes and every platform falls on time.
+    #[test]
+    fn drawing_elsewhere_makes_no_difference_to_a_run() {
+        let one = |_: usize, (id, text): &(&str, String)| {
+            let level = Arc::new(Level::parse(id, text).unwrap());
+            let versions = [level.clone(), Arc::new(with_more_elsewhere(id, text))];
+            let mut plain = Sim::new(level.clone(), PLAY_RATE, 5, Mods::default());
+            let (mut drawn, mut bot) = (plain.clone(), Bot::new(&level, Style::Fast));
+            let mut seen = [0; 7];
+            while plain.outcome == Outcome::Playing && plain.ticks < 240 * 90 {
+                let c = bot.play();
+                drawn.refit(versions[plain.ticks as usize % 2].clone());
+                plain.step(&c);
+                drawn.step(&c);
+                bot.watch(&plain);
+                let state = |s: &Sim| (s.player.body.pos, s.player.body.vel, s.player.hold, s.hp, s.outcome, s.ticks);
+                assert_eq!(state(&plain), state(&drawn), "level {id}");
+                if plain.ticks % 2 == 1 {
+                    // Just now it was the level itself, so everything has its usual number.
+                    assert_eq!(plain.events, drawn.events, "level {id}, tick {}", plain.ticks);
+                    let things = |s: &Sim| {
+                        let g = &s.gadgets;
+                        let falling: Vec<_> = g.crumbles.iter().map(|c| (c.offset, c.alpha)).collect();
+                        let shards: Vec<_> = g.shards.iter().map(|s| (s.fallen, s.shake, s.broken)).collect();
+                        let on: Vec<_> = s.solids.iter().map(|s| (s.rect, s.on)).collect();
+                        (falling, shards, on, g.anemones.iter().map(|a| a.frame).collect::<Vec<_>>(), g.springs.iter().map(|s| s.squashed()).collect::<Vec<_>>())
+                    };
+                    assert_eq!(things(&plain), things(&drawn), "level {id}, tick {}", plain.ticks);
+                }
+                for e in &plain.events {
+                    let kind = match e {
+                        Event::Fire { .. } => 0,
+                        Event::LetGo(_) => 1,
+                        Event::Tear(_) => 2,
+                        Event::Crumble => 3,
+                        Event::Shatter(_) => 4,
+                        Event::Pop(_) => 5,
+                        _ => continue,
+                    };
+                    seen[kind] += 1;
+                }
+                let feet = plain.player.rect().shift(V2::new(0.0, 4.0));
+                let on_it = |c: &crate::sim::gadgets::Chime| c.there && crate::sim::collide::Rect::new(c.at.x, c.at.y, c.tiles as f64 * TILE, 40.0).overlaps(&feet);
+                seen[6] += plain.gadgets.chimes.iter().any(on_it) as i32;
+            }
+            seen
+        };
+        let seen = crate::threads::parallel(&every_level(), 4, one);
+        let all: Vec<i32> = (0..7).map(|k| seen.iter().map(|s| s[k]).sum()).collect();
+        println!("shots, jumps from lanterns, paper, platforms, spikes, balloons and ticks on chimes: {all:?}");
+        assert!(all.iter().all(|n| *n >= 10), "too little of something: {all:?}");
+    }
+
+    /// Flat ground, and whatever else is asked for.
+    fn board(rows: &str) -> Arc<Level> {
+        Arc::new(Level::parse("99", &format!("name x\nbiome dunes\nsize 60 20\nspawn 5 16\ngoal 55 16\nrock 0 16 60 4\n{rows}")).unwrap())
+    }
+
+    fn step(sim: &mut Sim, x: f64, ticks: u32) -> Vec<Event> {
+        let go = |_| {
+            sim.step(&Controls { x, ..Controls::default() });
+            sim.events.clone()
+        };
+        (0..ticks).flat_map(go).collect()
+    }
+
+    #[test]
+    fn only_what_is_changed_starts_afresh() {
+        let spikes = "rock 0 5 20 2\nshard 7 7 5\nshard 9 7 5\ncrumble 30 9 2\n";
+        let mut sim = Sim::new(board(spikes), PLAY_RATE, 5, Mods::default());
+        step(&mut sim, 0.0, 170);
+        let was = sim.gadgets.shards.clone();
+        assert!(was.iter().all(|s| s.fallen > 100.0 && !s.broken));
+        // The second is changed, and there is a new one before them both.
+        sim.refit(board("rock 0 5 20 2\nshard 2 7 1\nshard 7 7 5\nshard 9 7 4.5\ncrumble 30 9 2\n"));
+        let now: Vec<f64> = sim.gadgets.shards.iter().map(|s| s.fallen).collect();
+        assert_eq!(now, [0.0, was[0].fallen, 0.0]);
+        // With the ground raised under it, it falls no further than that.
+        sim.refit(board(&format!("{spikes}rock 7 13 1 3")));
+        step(&mut sim, 0.0, 60);
+        let first = &sim.gadgets.shards[0];
+        assert!(first.broken && first.fallen < 6.0 * TILE - 80.0 + 24.0, "{first:?}");
+    }
+
+    /// One that opens never does so around somebody, so one that is open already must not forget that it is.
+    #[test]
+    fn an_open_anemone_stays_open_for_somebody_right_beside_it() {
+        let mut sim = Sim::new(board("anemone 8 16 2"), PLAY_RATE, 5, Mods::default());
+        step(&mut sim, 0.0, 420);
+        assert_eq!(sim.gadgets.anemones[0].frame / 2, 1, "it is open");
+        // Its thorns begin a little inside its tile.
+        sim.player.body.pos.x = 8.0 * TILE - 41.0 + 6.0;
+        sim.refit(board("anemone 3 16 1\nanemone 8 16 2"));
+        assert_eq!(step(&mut sim, 1.0, 30).iter().filter(|e| **e == Event::Hurt).count(), 1);
+    }
+
+    #[test]
+    fn it_hangs_on_for_as_long_as_there_is_something_to_hang_from() {
+        // Off a high ledge into a lantern's ring.
+        let lantern = |rows: &str| board(&format!("rock 0 6 10 10\nspawn 5 6\n{rows}"));
+        let ring = "swing 14 6 5\n";
+        let mut sim = Sim::new(lantern(ring), PLAY_RATE, 5, Mods::default());
+        while sim.player.swing().is_none() {
+            step(&mut sim, 1.0, 1);
+            assert!(sim.ticks < 1000 && sim.outcome == Outcome::Playing);
+        }
+        sim.refit(lantern("swing 3 3 4\nswing 14 6 5\n"));
+        assert!(sim.player.swing().is_some());
+        // With a shorter rope it is another lantern, but one that has caught it already.
+        sim.refit(lantern("swing 14 6 4\n"));
+        assert!(sim.player.swing().is_some());
+        sim.step(&Controls { x: 1.0, jump: true, jump_pressed: true, ..Controls::default() });
+        assert!(sim.player.swing().is_none() && sim.events.iter().any(|e| matches!(e, Event::LetGo(_))));
+        let after = step(&mut sim, 1.0, 20);
+        assert!(!after.iter().any(|e| matches!(e, Event::Hook(_))), "caught twice: {after:?}");
+
+        let mut sim = Sim::new(lantern(ring), PLAY_RATE, 5, Mods::default());
+        while sim.player.swing().is_none() {
+            step(&mut sim, 1.0, 1);
+        }
+        let v = sim.player.body.vel;
+        sim.refit(lantern(""));
+        assert!(!sim.player.stuck() && sim.player.body.vel == v, "it flies on as it was going");
+        step(&mut sim, 0.0, 200);
+        assert!(sim.player.body.on_floor);
+    }
+
+    #[test]
+    fn a_cannon_turned_under_it_fires_the_new_way_and_catches_once() {
+        let mut sim = Sim::new(board("cannon 9 15 45 1"), PLAY_RATE, 5, Mods::default());
+        step(&mut sim, 1.0, 200);
+        assert!(sim.player.loaded().is_some());
+        let since = sim.player.loaded().unwrap().since;
+        sim.refit(board("cannon 9 15 90 1 gold"));
+        assert!(sim.player.loaded().is_some_and(|b| b.angle == 90.0 && b.since == since));
+        let press = Controls { jump: true, jump_pressed: true, ..Controls::default() };
+        sim.step(&press);
+        assert!(!sim.player.stuck() && sim.player.body.vel.x == 0.0 && sim.player.body.vel.y < -900.0);
+        // Drawing goes on as it leaves.
+        let mut loads = 0;
+        for i in 0..20 {
+            sim.refit(board(&format!("cannon 9 15 90 1 gold\nrock {} 3 1 1", 40 + i)));
+            loads += step(&mut sim, 0.0, 1).iter().filter(|e| matches!(e, Event::Load(_))).count();
+        }
+        assert_eq!(loads, 0);
+        // It comes down into the barrel again, and then that is taken away.
+        step(&mut sim, 0.0, 900);
+        assert!(sim.player.loaded().is_some());
+        sim.refit(board(""));
+        assert!(!sim.player.stuck());
+        step(&mut sim, 0.0, 60);
+        assert!(sim.player.body.on_floor);
+    }
+
+    /// Without a bell nothing would tell the chimes to stop.
+    #[test]
+    fn chimes_fall_silent_when_the_last_bell_is_taken_away() {
+        let mut sim = Sim::new(board("bell 8 15\nchime 20 10 3"), PLAY_RATE, 5, Mods::default());
+        step(&mut sim, 1.0, 120);
+        assert!(sim.gadgets.chimes[0].there && sim.gadgets.ringing() > 0.0);
+        sim.refit(board("bell 8 15\nchime 20 10 3\nchime 30 10 3"));
+        step(&mut sim, 0.0, 1);
+        assert!(sim.gadgets.chimes.iter().all(|c| c.there), "the new one hears the bell as well");
+        sim.refit(board("chime 20 10 3"));
+        step(&mut sim, 0.0, 1);
+        assert!(!sim.gadgets.chimes[0].there && sim.solids.iter().filter(|s| s.on).count() == 2);
+    }
+
+    #[test]
+    fn the_goal_moves_with_the_level() {
+        let mut sim = Sim::new(board(""), PLAY_RATE, 5, Mods::default());
+        step(&mut sim, 1.0, 100);
+        assert_eq!(sim.outcome, Outcome::Playing);
+        let mut nearer = (*board("")).clone();
+        nearer.goal = ((sim.player.body.pos.x / TILE) as i32 + 4, 16);
+        sim.refit(Arc::new(nearer));
+        step(&mut sim, 1.0, 100);
+        assert_eq!(sim.outcome, Outcome::Finished);
+    }
+
+    /// Before the first press nothing has begun, so the unicorn simply stands at the start of whatever is there now.
+    #[test]
+    fn a_level_changed_before_the_run_begins_is_a_new_level() {
+        let now = Instant::now();
+        let mut p = Play::new(board(""), 0, 5, Mods::default(), now);
+        let mut other = (*board("rock 8 13 4 3")).clone();
+        other.spawn = (9, 13);
+        p.refit(Arc::new(other.clone()));
+        let fresh = Play::new(Arc::new(other), 0, 5, Mods::default(), now);
+        assert!(p.waiting && p.sim.ticks == 0 && p.sim.player.body.on_floor);
+        assert_eq!(p.sim.player.body.pos, fresh.sim.player.body.pos);
+        assert_eq!((p.player_at(0.0), p.camera_at(0.0)), (fresh.player_at(0.0), fresh.camera_at(0.0)));
+        // After a restart it is the new one as well.
+        p.restart();
+        assert_eq!(p.sim.player.body.pos, fresh.sim.player.body.pos);
+    }
+
+    /// Everything a frame asks for, by every number there is.
+    fn look(p: &Play) {
+        let g = &p.sim.gadgets;
+        for t in [0.0, 0.4, 1.0] {
+            assert!(p.player_at(t).is_finite() && p.camera_at(t).is_finite());
+            assert!((0..g.shards.len()).all(|i| p.shard_at(i, t).is_finite()));
+            assert!((0..g.crumbles.len()).all(|i| p.crumble_at(i, t).is_finite()));
+        }
+        let level = p.level();
+        assert_eq!((p.hints.len(), p.eyes.len(), p.rings_of_light.len()), (level.hints.len(), level.eyes.len(), g.lanterns.len()));
+        assert_eq!((level.papers.len(), level.shards.len(), level.crumbles.len()), (g.papers.len(), g.shards.len(), g.crumbles.len()));
+    }
+
+    /// Plays on for so many ticks, a frame to every three of them.
+    fn play_on(p: &mut Play, now: &mut Instant, ticks: u32, hands: &mut Hands, queue: &mut VecDeque<Happened>) {
+        for _ in 0..ticks.div_ceil(3) {
+            *now += Duration::from_micros(12_500);
+            p.advance(*now, queue, hands, &Bindings::default(), &mut Audio::silent());
+            let t = p.between(*now);
+            p.animate(0.0125, 0.0125, t);
+            look(p);
+        }
+    }
+
+    /// Tiles and gadgets come and go under a bot, and in the end most of the level does.
+    #[test]
+    fn a_run_goes_on_whatever_is_drawn_under_it() {
+        for file in ["levels/28_shardfall.lvl", "levels/36_carillon.lvl", "courses/c16_the_greatest_show.lvl"] {
+            let text = assets::text(file).to_string();
+            let level = Arc::new(Level::parse("99", &text).unwrap());
+            for style in [Style::Fast, Style::Safe(32.0)] {
+                if level.ways.is_empty() && style != Style::Fast {
+                    continue;
+                }
+                let mut now = Instant::now();
+                let mut p = Play::new(level.clone(), 0, 5, Mods::default(), now);
+                p.autoplay(style);
+                let (mut hands, mut queue) = (Hands::default(), VecDeque::new());
+                play_on(&mut p, &mut now, 300, &mut hands, &mut queue);
+                let at = p.sim.player.body.pos / TILE;
+                let script = text.find("[fast]").unwrap();
+                let and = |more: String| Arc::new(Level::parse("99", &format!("{}{more}\n{}", &text[..script], &text[script..])).unwrap());
+                let (x, y) = ((at.x as i32).clamp(3, level.w - 4), (at.y as i32).clamp(3, level.h - 4));
+                // Rock over the unicorn, and then nothing anywhere near it.
+                p.refit(and(format!("rock {} {} 6 6", x - 3, y - 3)));
+                play_on(&mut p, &mut now, 300, &mut hands, &mut queue);
+                p.refit(and(format!("cut {} 0 7 {}", x - 3, level.h)));
+                play_on(&mut p, &mut now, 300, &mut hands, &mut queue);
+                // More of everything, and then nothing but tiles.
+                p.refit(Arc::new(with_more_elsewhere("99", &text)));
+                play_on(&mut p, &mut now, 300, &mut hands, &mut queue);
+                p.refit(board(""));
+                assert_eq!(p.level().w, 60);
+                play_on(&mut p, &mut now, 300, &mut hands, &mut queue);
+                p.refit(level.clone());
+                play_on(&mut p, &mut now, 300, &mut hands, &mut queue);
+                // The smallest there may be.
+                p.refit(Arc::new(Level::parse("99", "size 30 17\nspawn 3 14\ngoal 25 14\nrock 0 14 30 3").unwrap()));
+                play_on(&mut p, &mut now, 300, &mut hands, &mut queue);
+            }
+        }
+    }
+
+    /// From any level to any other in the middle of anything, with keys pressed at random.
+    #[test]
+    fn any_level_can_turn_into_any_other() {
+        let levels: Vec<Arc<Level>> = every_level().iter().map(|(id, text)| Arc::new(Level::parse(id, text).unwrap())).collect();
+        let keys = [KeyCode::KeyD, KeyCode::KeyD, KeyCode::Space, KeyCode::ShiftLeft, KeyCode::KeyA, KeyCode::ArrowDown];
+        crate::threads::parallel(&[1u32, 2, 3, 4], 4, |_, seed| {
+            let mut seed = *seed;
+            let mut pick = |n: usize| (crate::chance::roll(&mut seed) * n as f32) as usize % n;
+            let mut now = Instant::now();
+            let mut p = Play::new(levels[0].clone(), 0, 5, Mods::default(), now);
+            let (mut hands, mut queue) = (Hands::default(), VecDeque::new());
+            for n in 0..400 {
+                if n % 50 == 0 && n > 0 {
+                    p.restart();
+                }
+                p.refit(levels[pick(levels.len())].clone());
+                look(&p);
+                // Somewhere in it, and not only where it was.
+                if n % 3 == 0 {
+                    p.sim.player.body.pos = V2::new(pick(p.level().w as usize + 10) as f64, pick(p.level().h as usize + 3) as f64) * TILE;
+                }
+                for _ in 0..3 {
+                    queue.push_back(key(now, keys[pick(keys.len())], pick(3) > 0));
+                    play_on(&mut p, &mut now, 12, &mut hands, &mut queue);
+                }
+            }
+        });
     }
 }
