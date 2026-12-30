@@ -24,26 +24,35 @@
 //! Anything that changes how one bit comes out makes every older code unreadable: the numbers in here, the order of the
 //! questions, the lessons. So a change needs a version of its own, and the old one kept beside it.
 //!
-//! There are two versions so far. The second is only for levels with bedrock in them, which the first knows nothing of. It
+//! The letter G is not for a version of this. It begins the code of a group of levels, which [`super::parcel`] reads.
+//!
+//! There are three versions so far. The second is only for levels with bedrock in them, which the first knows nothing of. It
 //! has the same layout and the same lessons, and one question more: for each tile that has to be spelt out, whether it is
 //! bedrock ([`new_tile`]). All other levels go on being written in the first, so their codes are what they always were,
 //! and games from before there was bedrock can read them.
+//!
+//! The third is only for levels with another number of hearts than the usual. That is one letter more, between the rules
+//! and the level, and the rest is as in the second.
 
 use super::super::biome::BIOMES;
 use super::plan::{BY_LONG, Finish, Kind, LEAST, MATERIALS, MOST, MOST_THINGS, NAME_LONG, Plan, SIGN_LONG, SLOPES, Thing, Tile};
 use crate::sim::level::{Material, Slope};
-use crate::sim::{FIRST_RULES, RULES};
+use crate::sim::{FIRST_RULES, HEARTS, MOST_HEARTS, RULES};
 use crate::sim::tape::Tape;
 use std::sync::{Arc, OnceLock};
 
-/// What every code starts with, and the version: the first for most levels, and another for those with bedrock.
-const MARK: &str = "UST";
+/// What every code starts with, and the version: the first for most levels, and others for those with bedrock and for those
+/// with more hearts than usual or fewer.
+pub(super) const MARK: &str = "UST";
 const VERSION: u8 = 1;
 const WITH_BEDROCK: u8 = 2;
+const WITH_HEARTS: u8 = 3;
+/// This in its place says that it is a group: the letter G. No version of a level may ever have this number.
+pub(super) const GROUP: u8 = 16;
 /// How many of [`MATERIALS`] there were in the first version.
 const FIRST_MATERIALS: usize = 5;
-const LETTERS: &[u8; 62] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
-const RADIX: u64 = LETTERS.len() as u64;
+pub(super) const LETTERS: &[u8; 62] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+pub(super) const RADIX: u64 = LETTERS.len() as u64;
 /// There is one letter for the rules. By the time that is not enough, there should be a new version of all this.
 const _: () = assert!((RULES as u64) < RADIX);
 /// Letters in the checksum.
@@ -55,8 +64,8 @@ const MOST_WORK: i64 = 50 * MOST.0 as i64 * MOST.1 as i64;
 /// A run with more changes than this is no run by anybody, and is left out.
 const MOST_CHANGES: usize = 100_000;
 
-const DAMAGED: &str = "That code is damaged. Was all of it copied?";
-const NEWER: &str = "That code is from a newer version of the game.";
+pub(super) const DAMAGED: &str = "That code is damaged. Was all of it copied?";
+pub(super) const NEWER: &str = "That code is from a newer version of the game.";
 const NOTHING: &str = "There is no level code in that.";
 const UNPROVEN: &str = "Whoever made that level has not finished it.";
 
@@ -981,7 +990,7 @@ fn taught() -> Model {
 // ------------------------------------------------------------ codes
 
 /// A letter's place in [`LETTERS`].
-fn number_of(letter: u8) -> Option<u8> {
+pub(super) fn number_of(letter: u8) -> Option<u8> {
     match letter {
         b'0'..=b'9' => Some(letter - b'0'),
         b'A'..=b'Z' => Some(letter - b'A' + 10),
@@ -1003,7 +1012,7 @@ fn check(sum: u64) -> [u8; CHECK] {
 }
 
 /// A code out of its parts.
-fn spell(version: u8, body: &[u8]) -> String {
+pub(super) fn spell(version: u8, body: &[u8]) -> String {
     let check = check(body.iter().fold(sum(SUM, version), |s, n| sum(s, *n)));
     let numbers = std::iter::once(version).chain(check).chain(body.iter().copied());
     MARK.chars().chain(numbers.map(|n| LETTERS[n as usize] as char)).collect()
@@ -1020,21 +1029,27 @@ pub fn share(plan: &Plan) -> Result<String, String> {
 }
 
 /// Any level as a code.
-fn to_code(plan: &Plan) -> String {
+pub(super) fn to_code(plan: &Plan) -> String {
     let mut p = plan.clone();
     p.tidy();
     p.finish = p.finish.filter(|f| f.tape.presses() <= MOST_CHANGES);
     let bedrock = p.tiles().iter().any(|t| t.material() == Some(Material::Bedrock));
-    let mut c = Coder { bedrock, ..Coder::writer(taught()) };
+    let hearts = (p.hearts != HEARTS).then_some(p.hearts as u8);
+    let version = match (hearts, bedrock) {
+        (Some(_), _) => WITH_HEARTS,
+        (None, true) => WITH_BEDROCK,
+        (None, false) => VERSION,
+    };
+    let mut c = Coder { bedrock: version != VERSION, ..Coder::writer(taught()) };
     // A writer has nothing to complain about.
     let _ = level(&mut c, &p);
-    let body: Vec<u8> = std::iter::once(p.rules as u8).chain(c.finish()).collect();
-    spell(if bedrock { WITH_BEDROCK } else { VERSION }, &body)
+    let body: Vec<u8> = std::iter::once(p.rules as u8).chain(hearts).chain(c.finish()).collect();
+    spell(version, &body)
 }
 
 /// The version and the numbers of the first code in a text. People paste whole messages, and chats break long lines, so
 /// anything that is no letter may be in the middle of a code or be the end of it: the checksum says which.
-fn find(text: &str) -> Result<(u8, Vec<u8>), String> {
+pub(super) fn find(text: &str) -> Result<(u8, Vec<u8>), String> {
     // Enough for the longest there can be, and no text can have us search for ever.
     let mut patience = 4 << 20;
     let mut looks_like_one = false;
@@ -1066,9 +1081,9 @@ fn find(text: &str) -> Result<(u8, Vec<u8>), String> {
 }
 
 /// The level in a code, wherever that is in what was pasted. Whether anybody finished it is for [`read`] to see.
-fn from_code(text: &str) -> Result<Plan, String> {
+pub(super) fn from_code(text: &str) -> Result<Plan, String> {
     let (version, body) = find(text)?;
-    if version != VERSION && version != WITH_BEDROCK {
+    if !(VERSION..=WITH_HEARTS).contains(&version) {
         return Err(NEWER.into());
     }
     let (rules, body) = body.split_first().ok_or(DAMAGED)?;
@@ -1079,9 +1094,16 @@ fn from_code(text: &str) -> Result<Plan, String> {
     if rules < FIRST_RULES {
         return Err(DAMAGED.into());
     }
-    let mut c = Coder { bedrock: version == WITH_BEDROCK, ..Coder::reader(taught(), body.to_vec()) };
+    let (hearts, body) = match body.split_first() {
+        Some((h, rest)) if version == WITH_HEARTS => (*h as i32, rest),
+        _ => (HEARTS, body),
+    };
+    if !(1..=MOST_HEARTS).contains(&hearts) {
+        return Err(DAMAGED.into());
+    }
+    let mut c = Coder { bedrock: version != VERSION, ..Coder::reader(taught(), body.to_vec()) };
     let mut p = level(&mut c, &Plan::blank(0, 0))?;
-    p.rules = rules;
+    (p.rules, p.hearts) = (rules, hearts);
     p.tidy();
     let on = p.id();
     if let Some(f) = &mut p.finish {
@@ -1096,10 +1118,15 @@ fn from_code(text: &str) -> Result<Plan, String> {
 /// makes no codes of unfinished levels, so any other is somebody's idea of a joke.
 pub fn read(text: &str) -> Result<Plan, String> {
     match from_code(text) {
-        Ok(p) => p.may_be_shared().map(|_| p).map_err(|_| UNPROVEN.into()),
+        Ok(p) => proven(&p).map(|()| p),
         Err(_) if text.lines().any(|l| l.trim_start().starts_with("size ")) => from_file(text),
         Err(e) => Err(e),
     }
+}
+
+/// Plays the run that came with a level, and says what is wrong if it does not get to the goal.
+pub(super) fn proven(p: &Plan) -> Result<(), String> {
+    p.may_be_shared().map(|_| ()).map_err(|_| UNPROVEN.into())
 }
 
 /// The level in the text of a `.lvl` file, whoever wrote it. Nothing in it may take for ever or need a lot of room.
@@ -1385,7 +1412,7 @@ mod tests {
         // A checksum that is right says that somebody meant it.
         let (version, body) = find(&code).unwrap();
         assert_eq!(spell(version, &body), code);
-        assert_eq!(from_code(&spell(WITH_BEDROCK + 1, &body)), Err(NEWER.into()));
+        assert_eq!(from_code(&spell(WITH_HEARTS + 1, &body)), Err(NEWER.into()));
         assert_eq!(from_code(&spell(61, &[1, 2, 3])), Err(NEWER.into()));
     }
 
@@ -1413,7 +1440,7 @@ mod tests {
                     body.extend(std::iter::repeat_n(l, d.roll(3000)));
                 }
             }
-            let Ok(p) = from_code(&spell([VERSION, WITH_BEDROCK][d.roll(2)], &body)) else { return 0 };
+            let Ok(p) = from_code(&spell([VERSION, WITH_BEDROCK, WITH_HEARTS][d.roll(3)], &body)) else { return 0 };
             let (w, h) = p.size();
             assert!((LEAST.0..=MOST.0).contains(&w) && (LEAST.1..=MOST.1).contains(&h) && p.things.len() <= MOST_THINGS);
             assert!(p == tidy(&p) && p.to_level().is_ok());
@@ -1437,6 +1464,36 @@ mod tests {
         p.finish = claim(&p, p.finish.as_ref().map(|f| (*f.tape).clone()));
         assert_eq!(from_code(GOLDEN_BEDROCK).as_ref(), Ok(&tidy(&p)), "it is now {}", to_code(&p));
         assert_eq!(to_code(&p), GOLDEN_BEDROCK);
+        // And with one heart.
+        p.hearts = 1;
+        p.finish = claim(&p, p.finish.as_ref().map(|f| (*f.tape).clone()));
+        assert_eq!(from_code(GOLDEN_HEARTS).as_ref(), Ok(&tidy(&p)), "it is now {}", to_code(&p));
+        assert_eq!(to_code(&p), GOLDEN_HEARTS);
+    }
+
+    /// Hearts cost a letter or two, and only the levels that have another number of them.
+    #[test]
+    fn only_levels_with_other_hearts_have_codes_of_the_third_version() {
+        for bedrock in [false, true] {
+            let mut p = golden();
+            if bedrock {
+                p.fill((32, 6, 9, 1), Tile::flat(Material::Bedrock));
+            }
+            p.finish = None;
+            let usual = to_code(&p);
+            assert_eq!(find(&usual).unwrap().0, if bedrock { WITH_BEDROCK } else { VERSION });
+            for hearts in (1..=MOST_HEARTS).filter(|h| *h != HEARTS) {
+                p.hearts = hearts;
+                let code = there_and_back(&p);
+                assert_eq!(find(&code).unwrap().0, WITH_HEARTS);
+                assert!(code.len() <= usual.len() + 4, "{} letters instead of {}", code.len(), usual.len());
+            }
+        }
+        let (_, body) = find(GOLDEN_HEARTS).unwrap();
+        for bad in [0, MOST_HEARTS as u8 + 1, 61] {
+            assert_eq!(from_code(&spell(WITH_HEARTS, &[&body[..1], &[bad], &body[2..]].concat())), Err(DAMAGED.into()));
+        }
+        assert_eq!(from_code(&spell(WITH_HEARTS, &body[..1])), Err(DAMAGED.into()));
     }
 
     /// Bedrock costs next to nothing, and only the levels that have any.
@@ -1498,6 +1555,8 @@ mod tests {
     const GOLDEN: &str = "UST1SBhk8p40EmnegX1JL95tzPv7QkrtqWbuX85WgX6CWMzzgdqhCIwVRS0g7Q7CLD6boDDgtvI5VxNXvdTVWcg00lyINJNW6cAPqh5GUgFRsqitxLcog1jc7PXbb0vpU9z5Zj8636a";
 
     const GOLDEN_BEDROCK: &str = "UST2eY1P8p40F3jYkJjufl7QM5ZbnljRNhUZJ0cnp7c7KLY5of6lTTLriHAJspI8rs8Pncn3xF4TYAJkkC66GFVHdPHNPvP64EcU3HmwbD92saOAknJb5VTQKtd1Lnvq4bQjl6vRerN5NsDrI0WiW";
+
+    const GOLDEN_HEARTS: &str = "UST3vqTp81p40F3jYkJjufl7QM5ZbnljRNhUZJ0cnp7c7KLY5of6lTTLriHAJspI8rs8Pncn3xF4TYAJkkC66GFVHdPHNPvP64EcU3HmwbD92saOAknJb5VTQKtd1Lnvq4bQjl6vRerN5NsDrI0WiW";
 
     #[test]
     fn files_are_read_as_well_but_not_at_any_price() {

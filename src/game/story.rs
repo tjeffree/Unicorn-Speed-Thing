@@ -3,12 +3,15 @@
 //!
 //! `assets/story.json` is in the format the browser story editor writes.
 
+use crate::sim::{HEARTS, MOST_HEARTS};
 use crate::sim::mods::{Ability, Change, Mods, Source, Stat, StatMod};
 use serde::Deserialize;
 use std::collections::HashMap;
 
 /// Health on the easiest difficulty. The levels are kinder on it too.
-pub const EASY_HP: i32 = 10;
+pub const EASY_HP: i32 = MOST_HEARTS;
+/// What each difficulty is called, and its hearts.
+pub const DIFFICULTIES: [(&str, i32); 3] = [("Lil' Bean", EASY_HP), ("Serious Business", HEARTS), ("Gamer", 1)];
 
 #[derive(Debug, Deserialize)]
 pub struct Story {

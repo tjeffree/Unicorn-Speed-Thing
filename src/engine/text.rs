@@ -168,6 +168,11 @@ impl Type {
         text.chars().map(|c| self.space(style, c).0).sum()
     }
 
+    /// A style small enough for these words to be no wider than this.
+    pub fn fit(&self, style: Style, words: &str, wide: f32) -> Style {
+        Style { size: style.size * (wide / self.width(style, words).max(1.0)).min(1.0), ..style }
+    }
+
     pub fn ascent(&self, face: Face, size: f32) -> f32 {
         let f = &self.fonts[face as usize];
         f.ascent_unscaled() * Self::unit(f, size)

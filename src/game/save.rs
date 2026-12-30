@@ -185,6 +185,13 @@ pub struct Open {
     pub legs: Vec<Leg>,
 }
 
+/// A run through a group of the player's own levels, put aside, and the files of the levels it has been through.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Aside {
+    pub files: Vec<String>,
+    pub run: Open,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Runs {
@@ -193,6 +200,10 @@ pub struct Runs {
     /// The same for the carnival's whole show.
     pub show: Option<Open>,
     pub done: Vec<Done>,
+    /// Runs through groups of the player's own levels, and the best through each. They are no business of the story's, so
+    /// they are not among the others.
+    pub groups: Vec<Aside>,
+    pub groups_done: Vec<Done>,
 }
 
 impl Runs {

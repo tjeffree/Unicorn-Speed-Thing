@@ -5,6 +5,7 @@
 //! attempts running alongside. Then comes a map of the lot, every route drawing itself at once.
 
 use super::biome::{self, BIOMES};
+use super::build::plan::is_own;
 use super::save::long_clock;
 use super::tail::hue;
 use super::trace::{Attempt, Take, Trace};
@@ -29,6 +30,11 @@ const INTRO: f32 = 1.5;
 /// Seconds a level of ordinary length takes: the first, and the last. Each is quicker than the one
 /// before.
 const PACE: (f32, f32) = (2.2, 0.95);
+/// The most pictures that can be put side by side, which is about 120 MB of them. The story has an eighth of that. Players
+/// may make levels as big and as full as they like, and a hundred of those are more than a graphics card will take.
+const MOST_PICTURES: usize = 3_000_000;
+/// The most rows there are on the map. The story has one to a biome.
+const MOST_ROWS: usize = 7;
 /// Seconds from a star to the next level, when that is close by. A long way takes longer.
 const FLIGHT: f32 = 0.30;
 const CLOSE: f32 = 1800.0;
@@ -221,8 +227,9 @@ impl Leg {
     }
 }
 
-/// A biome on the map.
+/// A biome on the map, or a few of the player's own levels.
 struct Row {
+    name: String,
     legs: Range<usize>,
     band: Area,
     scale: f32,
@@ -234,6 +241,17 @@ impl Row {
     fn place(&self, p: Spot) -> Spot {
         (self.from.0 + p.0 * self.scale, self.from.1 + p.1 * self.scale)
     }
+}
+
+/// Whether there is likely to be room to show all of these levels at once. A tile is a picture, and so is every tile of
+/// whatever comes in rows.
+pub fn fits<'a>(levels: impl Iterator<Item = &'a Arc<Level>>) -> bool {
+    let pictures = |l: &Level| {
+        let rows = l.brambles.iter().map(|b| b.2).chain(l.anemones.iter().map(|a| a.2)).chain(l.crumbles.iter().map(|c| c.2)).chain(l.chimes.iter().map(|c| c.2));
+        l.w as usize * l.h as usize + rows.map(|n| n.max(0) as usize).sum::<usize>()
+    };
+    // Half of it is for all that is not counted here, and for the map.
+    levels.map(|l| pictures(l)).sum::<usize>() <= MOST_PICTURES / 2
 }
 
 pub struct Outro {
@@ -250,8 +268,11 @@ pub struct Outro {
 }
 
 impl Outro {
-    /// Nothing, if there is nothing to show.
+    /// Nothing, if there is nothing to show, or far too much.
     pub fn new(tape: &[Take], levels: &[Arc<Level>], art: &Art, text: &mut Type) -> Option<Self> {
+        if !fits(tape.iter().filter_map(|t| levels.get(t.level))) {
+            return None;
+        }
         let mut quads = Vec::new();
         let mut legs: Vec<Leg> = Vec::new();
         for take in tape {
@@ -261,6 +282,10 @@ impl Outro {
             let Some(run) = Path::new(&take.run.trace, at, 5.0) else { continue };
             let mut scenery = Scenery::from_afar(&level, art, text, at, quads.len() as u32);
             quads.append(&mut scenery.quads);
+            // Whatever they are made of, it has to go to the graphics card in one piece.
+            if quads.len() > MOST_PICTURES {
+                return None;
+            }
             legs.push(Leg {
                 biome: biome::of(&level),
                 level,
@@ -441,7 +466,7 @@ impl Outro {
             let style = Style::new(40.0, Colour::WHITE.fade(hello)).outlined(3.0);
             text.line(canvas, "And now, all of it again. Faster.", SCREEN.0 / 2.0, 180.0, Align::Centre, style);
         }
-        let name = format!("{}  {}", super::carnival::label(&leg.level.id), leg.level.name);
+        let name = super::carnival::title(&leg.level, "  ");
         text.line(canvas, &name, 48.0, SCREEN.1 - 132.0, Align::Left, Style::new(40.0, BIOMES[leg.biome].accent).outlined(3.0));
         let split = Style::new(28.0, Colour::WHITE).outlined(2.5).even();
         let wide = text.line(canvas, &long_clock(leg.split), 48.0, SCREEN.1 - 76.0, Align::Left, split);
@@ -520,7 +545,7 @@ impl Outro {
             head.spot = row.place(head.spot);
             put(canvas, art, &head, self.t, 34.0, 1.0);
             let y = row.band.y + 8.0;
-            text.line(canvas, BIOMES[legs[0].biome].name, row.band.x + 14.0, y, Align::Left, Style::new(20.0, accent).outlined(2.5));
+            text.line(canvas, &row.name, row.band.x + 14.0, y, Align::Left, Style::new(20.0, accent).outlined(2.5));
             let last = &legs[legs.len() - 1];
             let spent = legs[self.leg_at(t).clamp(row.legs.start, row.legs.end - 1) - row.legs.start].total(t) - legs[0].before;
             let ticks = if done < 1.0 { spent } else { last.before + last.ticks - legs[0].before };
@@ -639,7 +664,12 @@ fn draw_map(legs: &[Leg], art: &Art, quads: &mut Vec<Quad>) -> Vec<Row> {
         end += mine.len();
         end - mine.len()..end
     });
-    let spans: Vec<Range<usize>> = spans.collect();
+    let mut spans: Vec<Range<usize>> = spans.collect();
+    if spans.len() > MOST_ROWS {
+        // Biomes as they come, one after the other, so they cannot have a row each.
+        let each = legs.len().div_ceil(MOST_ROWS);
+        spans = (0..legs.len()).step_by(each).map(|a| a..(a + each).min(legs.len())).collect();
+    }
     let high = (SCREEN.1 - TOP - 14.0) / spans.len() as f32 - GAP;
     let mut c = Canvas::default();
     c.fill(Area::new(0.0, 0.0, SCREEN.0, SCREEN.1), INK);
@@ -656,7 +686,13 @@ fn draw_map(legs: &[Leg], art: &Art, quads: &mut Vec<Quad>) -> Vec<Row> {
             band.x + (band.w - (right - left) * scale) * 0.5 - left * scale,
             band.y + 28.0 + (high - 34.0 - (bottom - top) * scale) * 0.5 - top * scale,
         );
-        let row = Row { legs: span, band, scale, from };
+        let (first, last) = (&mine[0].level, &mine[mine.len() - 1].level);
+        let name = match is_own(&first.id) {
+            true if mine.len() > 1 => format!("{} to {}", first.name, last.name),
+            true => first.name.clone(),
+            false => BIOMES[mine[0].biome].name.into(),
+        };
+        let row = Row { name, legs: span, band, scale, from };
         let key = BIOMES[mine[0].biome].key;
         // A sky that runs from blue to peach averages out to grey, so then take its brighter half.
         let whole = art.get(&format!("biomes/{key}/sky"));
@@ -666,9 +702,12 @@ fn draw_map(legs: &[Leg], art: &Art, quads: &mut Vec<Quad>) -> Vec<Row> {
         let all = art.average(&whole);
         let sky = if bright(&all) > 0.06 { all } else { halves.into_iter().max_by(|a, b| bright(a).total_cmp(&bright(b))).unwrap_or(all) };
         c.fill(band, sky);
-        let inside = insides(art, key);
+        let mut inside = insides(art, key);
         // The first and last levels' ground carries on to the edges.
         for (i, l) in mine.iter().enumerate() {
+            if i > 0 && l.biome != mine[i - 1].biome {
+                inside = insides(art, BIOMES[l.biome].key);
+            }
             for (m, x, y, w, h) in blocks(&l.level) {
                 let edge = |x: i32, y: f32| row.place((l.at.0 + x as f32 * TILE, l.at.1 + y * TILE));
                 let (mut a, mut b) = (edge(x, y as f32), edge(x + w, (y + h) as f32));
@@ -813,6 +852,55 @@ mod tests {
         assert!(!o.advance(1.0, &audio) && !o.press() && o.press());
         let steps = (0..).take_while(|_| !o.advance(0.1, &audio)).count();
         assert!((steps as f32 * 0.1 + 1.0 - o.lasts()).abs() < 0.3);
+    }
+
+    /// Players put any levels together, in any order, so every one may be in another biome than the last.
+    #[test]
+    fn a_mixed_bag_of_own_levels_fits_on_the_map() {
+        let (story, art) = (levels().unwrap(), Art::load());
+        let own = |i: usize| {
+            let mut l = (*story[i * 7 % 45]).clone();
+            (l.id, l.name) = (format!("my{i:016x}"), format!("Level {i}"));
+            Arc::new(l)
+        };
+        for n in [1, 2, 40] {
+            let levels: Vec<_> = (0..n).map(own).collect();
+            let o = Outro::new(&rehearse(&levels, 0..n), &levels, &art, &mut Type::default()).unwrap();
+            assert!(o.rows.len() == n.min(MOST_ROWS), "{} rows for {n}", o.rows.len());
+            assert_eq!(o.rows.iter().map(|r| r.legs.len()).sum::<usize>(), n);
+            assert!(o.rows[0].name.starts_with("Level 0"));
+            for row in &o.rows {
+                assert!(row.band.h > 100.0 && row.scale > 0.0 && row.band.y + row.band.h < SCREEN.1);
+                for p in o.legs[row.legs.clone()].iter().flat_map(|l| &l.run.marks).map(|m| row.place(m.spot)) {
+                    assert!(row.band.has(p.0, p.1), "{p:?} is not in {:?}", row.band);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn only_so_much_is_shown_at_once() {
+        let mut big = (*levels().unwrap()[0]).clone();
+        (big.w, big.h) = (500, 200);
+        let big = Arc::new(big);
+        assert!(fits(vec![&big; 14].into_iter()) && !fits(vec![&big; 16].into_iter()));
+        let art = Art::load();
+        let takes = vec![Take::default(); 16];
+        assert!(Outro::new(&takes, &[big], &art, &mut Type::default()).is_none());
+        // Not much ground, but as many thorns as there can be, all on top of each other.
+        let mut full = (*levels().unwrap()[0]).clone();
+        let (_, row, _) = full.brambles.first().copied().unwrap_or((0, full.goal.1, 1));
+        full.brambles = vec![(0, row, 500); 2000];
+        let full = Arc::new(full);
+        assert!(fits([&full].into_iter()) && !fits([&full, &full].into_iter()));
+        // Signs are not counted, for who would put two thousand long ones in a level?
+        let mut wordy = (*levels().unwrap()[0]).clone();
+        wordy.hints = vec![(wordy.goal.0, wordy.goal.1, "W".repeat(120)); 2000];
+        let wordy = vec![Arc::new(wordy)];
+        let takes: Vec<Take> = (0..30).flat_map(|_| rehearse(&wordy, 0..1)).collect();
+        assert!(fits(takes.iter().map(|t| &wordy[t.level])));
+        let shown = Outro::new(&takes, &wordy, &art, &mut Type::default());
+        assert!(shown.is_none_or(|o| o.quads.len() <= MOST_PICTURES + MOST_PICTURES / 2));
     }
 
     #[test]

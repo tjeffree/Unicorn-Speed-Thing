@@ -146,7 +146,7 @@ impl Watch {
 }
 
 /// The same again on so many threads, with somebody watching. How many makes no difference to what it finds. If it is
-/// stopped there is no way to the goal, only the places it had got to.
+/// stopped there is no way to the goal, only the places it had got to. It has the hearts the level gives everybody.
 pub fn explore_watched(
     level: &Arc<Level>,
     mods: &Mods,
@@ -158,7 +158,8 @@ pub fn explore_watched(
 ) -> (Option<Found>, Vec<V2>) {
     let moves = moves(launches);
     let mut steps: Vec<(u32, V2, usize)> = Vec::new();
-    let sim = Sim::new(level.clone(), PLAY_RATE, 5, mods.clone());
+    let start = || Sim::new(level.clone(), PLAY_RATE, level.terms().0, mods.clone());
+    let sim = start();
     steps.push((0, sim.player.body.pos, 0));
     let mut waiting: BTreeMap<u32, Vec<Node>> = BTreeMap::new();
     waiting.insert(0, vec![Node { sim, held: Controls::default(), step: 0 }]);
@@ -230,7 +231,7 @@ pub fn explore_watched(
         }
         path.reverse();
         let mut tape = Tape::default();
-        let mut node = Node { sim: Sim::new(level.clone(), PLAY_RATE, 5, mods.clone()), held: Controls::default(), step: 0 };
+        let mut node = Node { sim: start(), held: Controls::default(), step: 0 };
         for k in how.into_iter().rev() {
             node = play(&node, moves[k], Some(&mut tape)).expect("it worked the first time");
         }
@@ -252,6 +253,22 @@ pub fn bot_path(level: &Arc<Level>, mods: &Mods, style: Style) -> Option<Found> 
 
 #[cfg(test)]
 mod tests {
+    /// A tunnel too low to jump in, with thorns all along its floor.
+    #[test]
+    fn it_has_no_more_hearts_than_the_level_gives() {
+        let way = |hearts: i32| {
+            let text = format!("size 40 17\nspawn 3 12\ngoal 30 12\nhearts {hearts}\nrock 0 12 40 5\nrock 8 0 18 10\nbramble 10 12 14");
+            let level = Arc::new(Level::parse("my0", &text).unwrap());
+            let (found, _) = explore(&level, &level.terms().1, true, 900.0, 40);
+            if let Some(f) = &found {
+                let end = f.tape.play(&level, hearts, &level.terms().1, |_| ());
+                assert_eq!(end.outcome, Outcome::Finished, "{hearts} hearts: the way it found is one");
+            }
+            found.is_some()
+        };
+        assert_eq!([way(1), way(10)], [false, true]);
+    }
+
     use super::*;
     use crate::engine::assets;
     use std::time::{Duration, Instant};

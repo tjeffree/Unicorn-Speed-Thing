@@ -1,26 +1,32 @@
-## New in 1.1.0: a level builder
+## New in 1.2.0: groups of levels
 
-![Drawing a snowy level while a unicorn tries it out](https://raw.githubusercontent.com/tjeffree/Unicorn-Speed-Thing/v1.1.0/screenshots/builder.png)
+![Drawing a snowy level while a unicorn tries it out](https://raw.githubusercontent.com/tjeffree/Unicorn-Speed-Thing/v1.2.0/screenshots/builder.png)
 
-Choose *Level Builder* on the title screen to draw your own levels. Everything in the story and the carnival is there to
-use, you can set the level in any of the nine places, and you can play it straight away.
+Levels you have made or been sent can now be put together in a group.
 
-- Hills make their own slopes, and plants grow on new ground as you draw it.
-- Put the start and the goal where you like, and pull the edges to make the level bigger.
-- Press T to send a unicorn through every five seconds while you draw. It jumps gaps, climbs walls and shows you where it
-  gets stuck. Leave the level alone for a while and it finds quicker ways.
-- Press J to see how far a jump goes.
-- Bedrock is a new kind of ground. It has small stones in it, and nobody can blink through it.
-- You can also start from one of the story levels and change it.
+- *Play all* plays a group from one end to the other, with one clock for all of it. You can stop half way and go on another
+  day. At the end you see the whole run again, and your best time is kept.
+- A group can be shared as one code, or as a file if the code is too long for a chat. Whoever gets it pastes the code, or
+  drops the file on the window of the game.
+- Only levels that you have finished are shared, and the game checks every level that comes in, as it does for a single one.
+- Give a group a name if you like, and put its levels in any order.
 
-### Sharing levels
+### Also new in the level builder
 
-When you have finished your own level, *Share* turns it into a code of about 200 letters to paste into a chat. Your time and
-your run go with it, so others can race you. The game only accepts levels that somebody has really finished.
+- You decide how many hearts everybody gets on your level, from 1 to 10.
+- Rock, wood and bedrock can be drawn with small ramps. Press R, or the button under the brush, and every step of one block
+  gets a ramp as you draw.
+- You can play or edit a level straight from the list. Point at it and click, or press P or E. On a controller it is Y or X.
+- The buttons are tidier. *Play* and *Edit* come first, and the rest are small pictures, sorted by what they are for.
 
-To play a level you have been sent, copy its code and choose *Paste a code* in the level builder.
+### And in the rest of the game
 
-F1 in the builder lists all the keys. A controller works too.
+- There is a splash screen while the game starts, in place of a white box.
+- The top left corner only shows your hearts now. Blink is over your unicorn's head, as it was.
+- Left and right in the menus stay in the same row if they can.
+- Slopes on thin ground no longer have a dark band under them.
+
+Codes from 1.1.0 still work. Codes for groups, and for levels with more or fewer than five hearts, need this version.
 
 ## Installing
 
@@ -28,4 +34,4 @@ For Windows 10 or later, 64-bit. Unzip it and run `Unicorn Speed Thing.exe`; the
 
 The game is not signed, so Windows may say it protected your PC. Choose *More info*, then *Run anyway*.
 
-Your times and settings are kept in `%APPDATA%\Unicorn Speed Thing`, so a new version carries on from them.
+Your times, levels and settings are kept in `%APPDATA%\Unicorn Speed Thing`, so a new version carries on from them.

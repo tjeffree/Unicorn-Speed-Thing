@@ -84,9 +84,9 @@ pub fn label(id: &str) -> String {
     }
 }
 
-/// A level's name with its number before it, if it has one. Those that players make have none.
-pub fn title(level: &Level) -> String {
-    if is_own(&level.id) { level.name.clone() } else { format!("{}   {}", label(&level.id), level.name) }
+/// A level's name with its number before it, if it has one, and what goes between them. Those that players make have none.
+pub fn title(level: &Level, gap: &str) -> String {
+    if is_own(&level.id) { level.name.clone() } else { format!("{}{gap}{}", label(&level.id), level.name) }
 }
 
 /// Everything on the page.

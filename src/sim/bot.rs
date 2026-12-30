@@ -133,15 +133,16 @@ pub fn pays_to_kick_off(level: &Level) -> bool {
         return false;
     }
     let level = Arc::new(level.clone());
+    let (hearts, mods) = level.terms();
     // In seconds, until it is there.
     let takes = |kicks: bool| {
-        let mut sim = Sim::new(level.clone(), PLAY_RATE, super::HEARTS, Mods::default());
+        let mut sim = Sim::new(level.clone(), PLAY_RATE, hearts, mods.clone());
         let mut bot = Bot::runner(&level, kicks);
         while sim.outcome == Outcome::Playing && sim.ticks < TRIED_FOR {
             sim.step(&bot.play());
             bot.watch(&sim);
         }
-        let hurt = (super::HEARTS - sim.hp) as f64 * 4.0;
+        let hurt = (hearts - sim.hp) as f64 * 4.0;
         match sim.outcome {
             Outcome::Died => f64::INFINITY,
             // It is all over sooner than the other can be.

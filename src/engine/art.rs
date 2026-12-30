@@ -49,14 +49,15 @@ pub struct Art {
     sprites: HashMap<&'static str, Sprite>,
 }
 
-struct Picture {
+pub struct Picture {
     name: &'static str,
-    w: u32,
-    h: u32,
-    rgba: Vec<u8>,
+    pub w: u32,
+    pub h: u32,
+    pub rgba: Vec<u8>,
 }
 
-fn decode(name: &'static str) -> Result<Picture, String> {
+/// One picture by itself, by its path under `assets/`.
+pub fn decode(name: &'static str) -> Result<Picture, String> {
     let bytes = assets::get(name).ok_or("missing")?;
     let mut dec = png::Decoder::new(std::io::Cursor::new(bytes));
     dec.set_transformations(png::Transformations::normalize_to_color8() | png::Transformations::ALPHA);

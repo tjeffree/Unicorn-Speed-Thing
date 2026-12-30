@@ -20,7 +20,9 @@ use unicorn::engine::clipboard::Clipboard;
 use unicorn::engine::gfx::{Renderer, VSync, save_png};
 use unicorn::engine::input::{Happened, What, drop_file, letters, watch_pads};
 use unicorn::engine::late::Late;
+use unicorn::engine::still::Still;
 use unicorn::game::app::{App, Page};
+use unicorn::game::pages::splash;
 use unicorn::game::save::{Settings, Shelf};
 use unicorn::sim::PLAY_RATE;
 use unicorn::sim::bot::Style;
@@ -45,9 +47,11 @@ Checking:
   --shot FILE        draw one picture without a window, and save it as a PNG
   --page NAME        what to draw: main, difficulty, levels, carnival, settings, controls, pause, story, outro,
                      complete, show-outro, show-complete. story6 is the sixth gift, and story6b once the
-                     second of the two is taken. Also workshop, remix and builder, or builder09-race for a level and
-                     what to show of it: menu, about, share, shared, help, race, jumps, jumps-left, thing, whole,
-                     tab0 to tab4
+                     second of the two is taken. Also workshop, workshop-card, -groups, -many, -group, -name, -fill, -new,
+                     -level, -put, -pass, -one, -apart, -play, -go-on, -over, -again,
+                     -tile, -stack and -tool, remix and builder, or builder09-race for a level and
+                     what to show of it: menu, about, share, shared, help, race, jumps, jumps-left, thing, ramps, whole,
+                     tab0 to tab4. And splash, which is there while the game gets ready
   --ticks N          how far into the level, the gift's clip, the outro or the builder to draw it, in 240ths of a second
   --size WxH         how big the picture or window is
 
@@ -404,9 +408,16 @@ impl Host {
             .with_title("Unicorn Speed Thing")
             .with_inner_size(winit::dpi::PhysicalSize::new(size.0, size.1))
             .with_min_inner_size(winit::dpi::PhysicalSize::new(640, 360))
+            // It would be seen white, and before it is as big as the screen.
+            .with_visible(false)
             .with_fullscreen(settings.fullscreen.then_some(Fullscreen::Borderless(None)));
         let attrs = with_icon(attrs, monitor.map_or(1.0, |m| m.scale_factor()));
         let window = Arc::new(el.create_window(attrs).map_err(|e| format!("could not open a window: {e}"))?);
+        Still::new(window.inner_size().into(), splash).show(&window);
+        if settings.fullscreen {
+            // It was brought to the front as it was made, but it was hidden then.
+            window.focus_window();
+        }
         let art = self.art.take().ok_or("started twice")?;
         let pictures = || art.join().map_err(|_| "the pictures could not be read".to_string());
         let (renderer, mut art) = Renderer::for_window(window.clone(), settings.vsync, pictures)?;
@@ -509,8 +520,11 @@ impl ApplicationHandler for Host {
 
 /// Draws one frame without a window. Time is made up, so the same picture comes out every time.
 fn take_picture(cli: &Cli, path: &std::path::Path) -> Result<(), String> {
-    let art = Arc::new(Art::load());
     let size = cli.size.unwrap_or((1920, 1080));
+    if cli.page.as_deref() == Some("splash") {
+        return save_png(path, size, &Still::new(size, splash).rgba());
+    }
+    let art = Arc::new(Art::load());
     let mut renderer = Renderer::offscreen(size, &art)?;
     let start = Instant::now();
     let mut app = App::new(art, Shelf::nowhere(), Audio::silent(), start)?;

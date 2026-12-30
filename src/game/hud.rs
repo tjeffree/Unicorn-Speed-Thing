@@ -1,10 +1,11 @@
-//! What is drawn over a level: health, blink, active effects, the clock and the level's name.
+//! What is drawn over a level: health, active effects, the clock and the level's name. Blink is over the unicorn's head,
+//! where people are looking.
 
 use super::play::{Passing, Play};
 use super::save::{Medal, Medals, clock, long_clock};
 use super::tail::RAINBOW;
 use super::tent::{BAD, GOOD};
-use super::view::{BAR_CHARGING, BAR_EMPTY, Blink, INK, SKY};
+use super::view::{BAR_EMPTY, INK};
 use crate::engine::art::Art;
 use crate::engine::canvas::{Area, Canvas, Colour};
 use crate::engine::text::{Align, Style, Type};
@@ -15,6 +16,8 @@ use crate::sim::player::{MARK, on_the_mark};
 const FLASH: f32 = 0.1;
 const BREAK: f32 = 0.55;
 const HEART: f32 = 11.0;
+/// The plate the hearts are on. Whatever else there is on that side goes under it.
+const PLATE: Area = Area::new(12.0, 12.0, 0.0, 84.0);
 
 /// One heart per hit point. A heart that is lost flashes white, then falls apart.
 pub struct Hearts {
@@ -118,17 +121,16 @@ impl Hud {
     /// of a story run.
     pub fn draw(&self, c: &mut Canvas, text: &mut Type, art: &Art, sim: &Sim, trial: Option<(Option<&Medals>, Option<u32>)>, run: Option<(&[usize], u64)>) {
         let max = self.hearts.max;
-        let wide = (self.hearts.width(max) + 44.0).max(380.0);
-        c.panel(&art.get("ui/hud/plate"), Area::new(12.0, 12.0, wide, 148.0), 12.0, Colour::WHITE);
-        self.hearts.draw(c, art, max, 34.0, if max > 7 { 38.0 } else { 32.0 }, 1.0, true);
-        self.blink(c, text, art, sim);
+        c.panel(&art.get("ui/hud/plate"), Area { w: self.hearts.width(max) + 44.0, ..PLATE }, 12.0, Colour::WHITE);
+        let y = PLATE.middle().1 - HEART * self.hearts.size / 2.0;
+        self.hearts.draw(c, art, max, PLATE.x + 22.0, y.round(), 1.0, true);
         self.chips(c, art, sim, run.is_some_and(|r| !r.0.is_empty()));
         let edge = 1920.0 - 28.0;
         let style = Style::new(22.0, Colour(0.88, 0.92, 0.97, 1.0)).outlined(2.0).even();
         if let Some((gifts, total)) = run {
             text.line(c, &long_clock(total), edge, 74.0, Align::Right, style);
             for (i, gift) in gifts.iter().enumerate() {
-                let a = Area::new(20.0 + i as f32 * 30.0, 168.0, 26.0, 12.0);
+                let a = Area::new(20.0 + i as f32 * 30.0, PLATE.y + PLATE.h + 8.0, 26.0, 12.0);
                 c.fill(a, INK);
                 c.fill(a.grow(-2.0), gift_colour(i, *gift));
             }
@@ -149,42 +151,11 @@ impl Hud {
         }
     }
 
-    fn blink(&self, c: &mut Canvas, text: &mut Type, art: &Art, sim: &Sim) {
-        let state = Blink::of(&sim.player);
-        let (icon, colour) = match state {
-            Blink::Ready => ("ui/hud/blink_ready", Colour::WHITE),
-            Blink::Recharging => ("ui/hud/blink_wait", Colour::hex(0xC9C2D6)),
-            Blink::DownOnly => ("ui/hud/blink_down", Colour::hex(0xC9C2D6)),
-            Blink::Off => ("ui/hud/blink_off", Colour::hex(0x8E86A3)),
-        };
-        c.sprite(&art.get(icon), Area::new(34.0, 94.0, 44.0, 44.0), Colour::WHITE);
-        let middle = |t: &Type| 116.0 - t.line_height(crate::engine::text::Face::Title, 30.0) / 2.0;
-        let y = middle(text);
-        text.line(c, "Blink", 90.0, y, Align::Left, Style::new(30.0, colour));
-        // The bar gives way to a word when time is not what you are waiting for.
-        match state {
-            Blink::Off => drop(text.line(c, "Off", 222.0, y, Align::Left, Style::new(30.0, Colour::hex(0xFF9A3D)))),
-            Blink::DownOnly => drop(text.line(c, "Down", 222.0, y, Align::Left, Style::new(30.0, SKY))),
-            Blink::Ready | Blink::Recharging => {
-                let ready = state == Blink::Ready;
-                let bar = Area::new(222.0, 99.0, 146.0, 34.0);
-                c.fill(bar, INK);
-                let bar = bar.grow(-4.0);
-                c.fill(bar, BAR_EMPTY);
-                let full = if ready { 1.0 } else { Blink::charge(&sim.player) };
-                c.fill(Area { w: bar.w * full, ..bar }, if ready { Colour::hex(0xA6EAFF) } else { BAR_CHARGING });
-                if ready {
-                    c.fill(Area { h: 8.0, ..bar }, Colour::WHITE);
-                }
-            }
-        }
-    }
-
     /// Only what comes and goes: gifts last for the whole run, and are worn in the mane.
     fn chips(&self, c: &mut Canvas, art: &Art, sim: &Sim, lower: bool) {
         const CHIP: f32 = 58.0;
         for (i, m) in sim.player.mods.stats.iter().filter(|m| m.lasts.is_finite()).enumerate() {
-            let top = if lower { 192.0 } else { 172.0 };
+            let top = PLATE.y + PLATE.h + if lower { 32.0 } else { 12.0 };
             let (x, y) = (17.0 + (i % 6) as f32 * (CHIP + 8.0), top + (i / 6) as f32 * (CHIP + 12.0));
             c.panel(&art.get("ui/hud/chip"), Area::new(x, y, CHIP, CHIP), 8.0, Colour::WHITE);
             // Wind only holds for an instant at a time, so there is no telling how long is left.
@@ -283,6 +254,30 @@ mod tests {
         assert!(places.len() > 150 && moved > 100.0, "the cannon moves across the screen: {moved}");
         assert!(places.iter().all(|p| *p == places[0]), "and the bar does not");
         assert!((1..=120).contains(&after), "it goes soon after: {after} ticks");
+    }
+
+    /// However many hearts there are, they are all on the plate, and it is no bigger than they need.
+    #[test]
+    fn the_plate_fits_the_hearts() {
+        let (art, mut text) = (Art::load(), Type::default());
+        let level = Arc::new(Level::parse("99", "size 40 17\nspawn 3 12\ngoal 30 12\nrock 0 12 40 5").unwrap());
+        for hp in 1..=10 {
+            let play = Play::new(level.clone(), 0, hp, Mods::default(), Instant::now());
+            let mut c = Canvas::default();
+            Hud::new(hp, String::new()).draw(&mut c, &mut text, &art, &play.sim, None, Some((&[0, 1], 0)));
+            let box_of = |quads: &[crate::engine::gfx::Quad]| {
+                let edge = |side: f32, i: usize| quads.iter().map(move |q| q.centre[i] + side * (q.right[i].abs() + q.down[i].abs()));
+                let (low, high) = (|i| edge(-1.0, i).fold(f32::MAX, f32::min), |i| edge(1.0, i).fold(f32::MIN, f32::max));
+                (low(0), low(1), high(0), high(1))
+            };
+            // The plate is nine pieces, and then the hearts come. The stripes for gifts are the only plain boxes.
+            let plain: Vec<_> = c.quads.iter().filter(|q| q.kind == crate::engine::gfx::SOLID).copied().collect();
+            assert_eq!(plain.len(), 4);
+            let (plate, hearts, stripes) = (box_of(&c.quads[..9]), box_of(&c.quads[9..9 + hp as usize]), box_of(&plain));
+            let room = [hearts.0 - plate.0, hearts.1 - plate.1, plate.2 - hearts.2, plate.3 - hearts.3];
+            assert!(room.iter().all(|r| (15.0..=27.0).contains(r)), "{hp} hearts have {room:?} round them");
+            assert!((room[1] - room[3]).abs() <= 1.0 && stripes.1 > plate.3, "{hp} hearts: {room:?}, stripes at {}", stripes.1);
+        }
     }
 
     #[test]

@@ -16,10 +16,9 @@ use super::super::view::Cues;
 use super::coach::Coach;
 use crate::engine::audio::Audio;
 use crate::engine::input::{Bindings, Hands};
-use crate::sim::{HEARTS, V2};
+use crate::sim::V2;
 use crate::sim::bot::{Bot, Style, pays_to_kick_off};
 use crate::sim::level::Level;
-use crate::sim::mods::Mods;
 use crate::sim::practice::Run;
 use crate::sim::PLAY_RATE;
 use std::collections::VecDeque;
@@ -272,7 +271,8 @@ impl Racers {
     }
 
     fn set_off(&mut self, now: Instant) {
-        let mut play = Play::new(self.level.clone(), 0, HEARTS, Mods::default(), now);
+        let (hearts, mods) = self.level.terms();
+        let mut play = Play::new(self.level.clone(), 0, hearts, mods, now);
         play.slows = false;
         self.sent += 1;
         if let Some((run, way)) = self.learnt_way() {

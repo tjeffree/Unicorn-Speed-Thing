@@ -166,10 +166,14 @@ impl Scenery {
                     // Before the ground under it, which hides its foot.
                     c.sprite(&art.get(&format!("biomes/{biome}/blocks/{name}")), area.grow(ROOM), Colour::WHITE);
                 } else if let Some(s) = picture(x, y) {
-                    c.sprite(&s, area, Colour::WHITE);
                     if let (Some(id), Some(cell)) = (ground.hem_id(x, y), ground.cell(x, y)) {
-                        let hem = of_sheet(cell.material, id as u16).part(0, 32, 64, 32);
-                        c.sprite(&hem, Area::new(area.x, area.y + TILE / 2.0, TILE, TILE / 2.0), Colour::WHITE);
+                        // Half of each. One over the other would show between the points of the hem.
+                        let half = |s: Sprite, down: u16| (s.part(0, down, 64, 32), Area::new(area.x, area.y + down as f32, TILE, TILE / 2.0));
+                        for (s, a) in [half(s, 0), half(of_sheet(cell.material, id as u16), 32)] {
+                            c.sprite(&s, a, Colour::WHITE);
+                        }
+                    } else {
+                        c.sprite(&s, area, Colour::WHITE);
                     }
                 }
             }

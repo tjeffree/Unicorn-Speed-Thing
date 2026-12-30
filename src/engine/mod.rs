@@ -10,5 +10,6 @@ pub mod gfx;
 pub mod input;
 pub mod late;
 pub mod song;
+pub mod still;
 pub mod synth;
 pub mod text;

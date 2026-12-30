@@ -42,8 +42,11 @@ pub type V2 = glam::DVec2;
 pub const RULES: u32 = 8;
 /// The oldest there are levels of. It never goes up.
 pub const FIRST_RULES: u32 = 8;
-/// Hearts on a level that a player has made. It is a rule like any other: a run may have been hurt four times.
+/// Hearts on a level that does not say how many. They are a rule like any other: a run may have been hurt four times.
 pub const HEARTS: i32 = 5;
+/// The most there are. In the story that is the easiest difficulty, and its levels are kinder on it, too: see
+/// [`mods::Mods::easy`]. On a level that a player has made they are hearts and nothing else.
+pub const MOST_HEARTS: i32 = 10;
 
 /// The rate the game is played at: 240 ticks a second.
 pub const PLAY_RATE: Rate = Rate(4);

@@ -8,7 +8,6 @@ use crate::engine::canvas::Colour;
 use crate::engine::gfx::SCREEN;
 use crate::sim::PLAY_RATE;
 use crate::sim::level::Level;
-use crate::sim::mods::Mods;
 use crate::sim::review::{Fix, Press, Progress, review};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -38,13 +37,13 @@ impl Drop for Review {
 }
 
 impl Review {
-    pub fn new(level: &Arc<Level>, hp: i32, run: &Attempt) -> Self {
+    pub fn new(level: &Arc<Level>, run: &Attempt) -> Self {
         let (tell, coming) = channel();
         let progress = Arc::new(Progress::default());
         let (their_level, tape) = (level.clone(), run.tape.clone());
         let told = progress.clone();
         std::thread::spawn(move || {
-            let mods = Mods::default();
+            let (hp, mods) = their_level.terms();
             let fixes = review(&their_level, hp, &mods, &tape, &told);
             let shown = fixes.into_iter().map(|f| {
                 let trace = Attempt::replay(f.tape.clone(), &their_level, hp, &mods).trace;

@@ -3,10 +3,12 @@
 use super::biome::{self, BIOMES};
 use super::build::builder::{Builder, Desk, Wish};
 use super::build::code;
-use super::build::library::Library;
+use super::build::library::{self, Library};
 use super::build::names::a_name;
+use super::build::parcel::{self, Left, Opened, Parcel};
 use super::build::plan::{Plan, SEEDS};
-use super::build::workshop::{self, A_PAGE, Own, Workshop};
+use super::build::tour::{self, Tour};
+use super::build::workshop::{self, Heard, Item, Naming, Own, Step, Workshop};
 use super::carnival;
 use super::crowd::Crowd;
 use super::gifts::{self, Giving, Told};
@@ -36,6 +38,7 @@ use crate::sim::level::Level;
 use crate::sim::mods::Mods;
 use crate::sim::tape::Tape;
 use crate::sim::{HEARTS, PLAY_RATE, V2, finish};
+use crate::threads;
 use std::collections::{BTreeMap, VecDeque};
 use std::ops::Range;
 use std::sync::Arc;
@@ -133,12 +136,14 @@ struct Trying {
     beat: Option<u32>,
 }
 
-/// A run through every level of the story, or every course of the carnival.
+/// A run through every level of the story, every course of the carnival, or a group of the player's own levels.
 #[derive(Default)]
 struct Run {
     hp: i32,
     /// Of the carnival, not the story.
     show: bool,
+    /// The group, if it is through one. Its levels are then what the places in here count.
+    tour: Option<Tour>,
     /// Where in the list of levels it starts, and where it is over.
     levels: Range<usize>,
     /// The gift taken at each story screen so far.
@@ -160,6 +165,46 @@ impl Run {
     fn next(&self) -> usize {
         self.tape.last().map_or(self.levels.start, |t| t.level + 1)
     }
+
+    /// Through a group of the player's own levels, with so much of it done already.
+    fn through(tour: Tour, tape: Vec<Take>) -> Self {
+        Self { hp: TRIAL_HP, levels: 0..tour.levels.len(), tour: Some(tour), tape, ..Self::default() }
+    }
+
+    /// Keeps it to go back to, or keeps nothing any more.
+    fn put_aside(&self, runs: &mut Runs, open: Option<Open>) {
+        match &self.tour {
+            Some(tour) => tour.put_aside(runs, open),
+            None => *runs.aside(self.show) = open,
+        }
+    }
+
+    /// The page to go to when it is over.
+    fn home(&self) -> Page {
+        if self.tour.is_some() { Page::Workshop } else { Page::Main }
+    }
+
+    /// The list of levels it goes by. `game` has the game's own.
+    fn list<'a>(&'a self, game: &'a [Arc<Level>]) -> &'a [Arc<Level>] {
+        self.tour.as_ref().map_or(game, |t| &t.levels)
+    }
+}
+
+/// The levels of a run that was put aside, each with its place in the list. Only presses were kept, and playing them
+/// through again shows where they led.
+fn revive(legs: &[(usize, &Leg)], levels: &[Arc<Level>], terms: impl Fn(usize) -> (i32, Mods) + Sync) -> Vec<Take> {
+    threads::parallel(legs, threads::spare(), |_, (i, leg)| {
+        let (level, (hp, mods)) = (&levels[*i], terms(*i));
+        let play = |t| Attempt::replay(t, level, hp, &mods);
+        Take {
+            level: *i,
+            split: leg.split,
+            ticks: leg.ticks,
+            tries: leg.tries,
+            run: leg.run.finish(level, hp, &mods, leg.split).map(play).unwrap_or_default(),
+            failed: leg.failed.iter().filter_map(|k| k.failure(level)).map(play).collect(),
+        }
+    })
 }
 
 pub struct Results {
@@ -318,6 +363,16 @@ impl App {
         &self.library
     }
 
+    /// Where the middle of the button for something is on the page, if there is one.
+    pub fn place_of(&self, what: Own) -> Option<(f32, f32)> {
+        self.menu.place_of(|c| *c == Do::Own(what)).map(|a| a.middle())
+    }
+
+    /// Where the player is on the page with them.
+    pub fn workshop(&self) -> &Workshop {
+        &self.workshop
+    }
+
     fn read_library(&mut self) {
         if !std::mem::replace(&mut self.library_read, true) {
             let began = Instant::now();
@@ -343,6 +398,7 @@ impl App {
     pub fn open(&mut self, page: Page) {
         if matches!(page, Page::Workshop | Page::Remix | Page::Builder) {
             self.read_library();
+            self.workshop.back_to = None;
         }
         // The original has the hardest difficulty chosen to begin with.
         self.menu.turn_to(if page == Page::Difficulty { 2 } else { 0 });
@@ -368,13 +424,14 @@ impl App {
 
     fn enter_level(&mut self, index: usize, hp: i32, mods: Mods, now: Instant) {
         self.trying = None;
-        self.enter(self.levels[index].clone(), index, hp, mods, now);
+        let level = self.levels[index].clone();
+        let title = carnival::title(&level, "   ");
+        self.enter(level, index, title, hp, mods, now);
     }
 
-    fn enter(&mut self, level: Arc<Level>, index: usize, hp: i32, mods: Mods, now: Instant) {
+    fn enter(&mut self, level: Arc<Level>, index: usize, title: String, hp: i32, mods: Mods, now: Instant) {
         self.scenery = Scenery::new(&level, &self.art);
         self.orders.scenery = Some(std::mem::take(&mut self.scenery.quads));
-        let title = carnival::title(&level);
         let mut play = Play::new(level.clone(), index, hp, mods, now);
         play.crowd = Crowd::new(&level, BIOMES[biome::of(&level)].eyes, self.settings.audience);
         play.slows = self.settings.slow_finish;
@@ -411,12 +468,12 @@ impl App {
         let level = level.clone();
         let own = self.trying.as_ref().map(|t| t.run.clone().filter(|_| !t.practice));
         std::thread::spawn(move || {
-            let mods = Mods::default();
-            let tape = best.and_then(|(ticks, kept)| kept.finish(&level, TRIAL_HP, &mods, ticks));
-            let best = tape.map(|t| Attempt::replay(t, &level, TRIAL_HP, &mods).trace);
+            let (hp, mods) = level.terms();
+            let tape = best.and_then(|(ticks, kept)| kept.finish(&level, hp, &mods, ticks));
+            let best = tape.map(|t| Attempt::replay(t, &level, hp, &mods).trace);
             let author = match own {
                 None => Some(author(&level)),
-                Some(run) => run.map(|t| Attempt::replay((*t).clone(), &level, HEARTS, &mods).trace),
+                Some(run) => run.map(|t| Attempt::replay((*t).clone(), &level, hp, &mods).trace),
             };
             let _ = tell.send(Rivals { best: best.filter(|t| !t.died), author });
         });
@@ -452,7 +509,13 @@ impl App {
         };
         let trying = Trying { drawing: true, practice: from.is_some_and(|f| f != start), run: b.plan.finish.as_ref().filter(|_| b.cleared.is_some()).map(|f| f.tape.clone()), beat: b.cleared };
         (self.run, self.trying) = (None, Some(trying));
-        self.enter(level, self.levels.len(), HEARTS, Mods::default(), now);
+        self.enter_own(level, now);
+    }
+
+    /// Enters one of the player's own levels by itself.
+    fn enter_own(&mut self, level: Arc<Level>, now: Instant) {
+        let (title, (hp, mods)) = (level.name.clone(), level.terms());
+        self.enter(level, self.levels.len(), title, hp, mods, now);
     }
 
     /// Back to the builder, which shows the way the last attempt went.
@@ -481,7 +544,16 @@ impl App {
     fn keep_drawing(&mut self) {
         let Some(b) = self.builder.as_mut().filter(|b| b.unsaved) else { return };
         match self.library.keep(b.file.as_deref(), &b.plan) {
-            Ok(file) => (b.file, b.unsaved) = (Some(file), false),
+            Ok(file) => {
+                // A new level belongs where it was begun.
+                if b.file.is_none()
+                    && self.workshop.group.is_some()
+                    && let Err(e) = self.library.put(&file, self.workshop.group)
+                {
+                    log::warn!("{e}");
+                }
+                (b.file, b.unsaved) = (Some(file), false);
+            }
             Err(e) => {
                 log::warn!("the level could not be kept: {e}");
                 // Not again every frame.
@@ -501,19 +573,21 @@ impl App {
         }
         self.keep_drawing();
         let file = self.builder.take().and_then(|b| b.file);
-        self.workshop.picked = None;
-        self.workshop.page = file.and_then(|f| self.library.levels.iter().position(|k| k.file == f)).map_or(0, |i| i / A_PAGE);
+        (self.workshop.picked, self.workshop.step) = (None, None);
+        self.workshop.turn_to_level(&self.library, file.as_deref().unwrap_or(""));
         self.open(Page::Workshop);
     }
 
-    /// Takes in a level from somebody else, whether it is a code or a whole file.
+    /// Takes in what somebody else has sent, a level or a whole group, whether it is a code or a file.
     fn take_in(&mut self, text: &str) {
-        let kept = code::read(text).and_then(|plan| self.library.keep(None, &plan));
-        match kept {
-            Ok(file) => {
-                let name = self.library.find(&file).map_or(String::new(), |k| k.plan.name.clone());
-                self.workshop.say(format!("Here it is: {name}"));
-                (self.workshop.picked, self.workshop.page, self.workshop.sure) = (Some(file), 0, false);
+        self.take_name();
+        let came = parcel::read(text).and_then(|p| match p {
+            Parcel::Level(plan) => self.take_in_level(&plan),
+            Parcel::Group(g) => self.take_in_group(g),
+        });
+        match came {
+            Ok(words) => {
+                self.workshop.say(words);
                 self.audio.play_home("sfx_sparkle", 0.0);
             }
             Err(e) => {
@@ -522,6 +596,85 @@ impl App {
             }
         }
         self.menu.turn_to(0);
+    }
+
+    /// Returns what to say about it. If a group is open, that is where it goes.
+    fn take_in_level(&mut self, plan: &Plan) -> Result<String, String> {
+        let file = self.library.keep(None, plan)?;
+        let mut words = format!("Here it is: {}", plan.title());
+        if self.workshop.group.is_some()
+            && let Err(e) = self.library.put(&file, self.workshop.group)
+        {
+            words += &format!(". {e}");
+        }
+        self.workshop.step = None;
+        self.workshop.turn_to_level(&self.library, &file);
+        self.workshop.picked = Some(file);
+        Ok(words)
+    }
+
+    /// A group is always one by itself, and is opened at once.
+    fn take_in_group(&mut self, sent: Opened) -> Result<String, String> {
+        let (all, mut left, mut files) = (sent.levels.len() + sent.left.len(), sent.left, Vec::new());
+        let names: Vec<String> = sent.levels.iter().map(|p| p.title().into()).collect();
+        for (name, kept) in names.into_iter().zip(self.library.take_in(sent.levels)) {
+            match kept {
+                Ok(file) => files.push(file),
+                Err(why) => left.push(Left { name, why }),
+            }
+        }
+        if files.is_empty() {
+            return Err(left.pop().map_or(String::new(), |l| l.why));
+        }
+        let made = self.library.group(&sent.name, &files);
+        self.workshop.show(Some(0));
+        // The one that was open may have been empty.
+        self.library.drop_empty();
+        let came = if left.is_empty() { format!("Here they are: {}.", workshop::levels(all)) } else { format!("Here are {} of its {all} levels.", files.len()) };
+        Ok(format!("{came}{}{}", parcel::excuse(&left), made.map_or_else(|e| format!(" {e}"), |()| String::new())))
+    }
+
+    /// Takes the name of the group that is open as far as it has been written.
+    fn take_name(&mut self) {
+        if let (Some(n), Some(g)) = (self.workshop.naming.take(), self.workshop.group)
+            && let Err(e) = self.library.rename(g, &n.text)
+        {
+            self.workshop.say(e);
+        }
+    }
+
+    /// Whether what happened was all about the name of a group.
+    fn hear_name(&mut self, what: What) -> bool {
+        match self.workshop.hear(what, || self.clipboard.get()) {
+            Heard::Ignored => false,
+            Heard::Written => true,
+            done => {
+                self.take_name();
+                done == Heard::Done
+            }
+        }
+    }
+
+    /// One step back on the page with the player's levels, if it is not at its beginning.
+    fn step_back(&mut self) -> bool {
+        let w = &mut self.workshop;
+        match (w.step, w.group) {
+            (Some(Step::PutIn), _) => {
+                w.step = None;
+                let file = w.picked.clone().unwrap_or_default();
+                w.turn_to_level(&self.library, &file);
+            }
+            _ if w.picked.is_some() => (w.picked, w.step) = (None, None),
+            (Some(_), group) => w.show(group),
+            (None, Some(g)) => {
+                w.group = None;
+                w.turn_to(&self.library, |i| i == Item::Group(g));
+                self.library.drop_empty();
+            }
+            (None, None) => return false,
+        }
+        self.menu.turn_to(0);
+        true
     }
 
     /// Files have been dropped on the window.
@@ -539,14 +692,17 @@ impl App {
             let small = std::fs::metadata(&f).is_ok_and(|m| m.len() < 4_000_000);
             match std::fs::read_to_string(&f) {
                 Ok(text) if small => self.take_in(&text),
-                _ => self.workshop.say("That file is not a level."),
+                _ => self.workshop.say("There is no level in that file."),
             }
         }
     }
 
     fn own(&mut self, what: Own, now: Instant) {
         let picked = self.workshop.picked.as_ref().and_then(|f| self.library.find(f));
-        self.workshop.sure = false;
+        // Most of what can be done answers what was asked, or has nothing to do with it.
+        if !matches!(what, Own::Pick(_) | Own::Turn(_) | Own::GroupCode | Own::GroupFile | Own::Sent) {
+            self.workshop.step = None;
+        }
         match what {
             Own::New => {
                 let mut plan = Plan::fresh();
@@ -571,19 +727,33 @@ impl App {
                 }
             }
             Own::Folder => self.show_folder(self.library.folder().map(std::path::Path::to_path_buf)),
-            Own::Pick(i) => {
-                self.workshop.picked = self.library.levels.get(i).map(|k| k.file.clone());
-                self.menu.turn_to(0);
+            Own::Pick(i) => self.pick(i),
+            Own::PlayTile(i) => {
+                let at = self.menu.focus;
+                self.pick(i);
+                if self.workshop.picked.is_some() {
+                    // Back to the tile afterwards, for nobody has asked to see its page.
+                    self.workshop.back_to = Some(at);
+                    self.own(Own::Play, now);
+                } else if self.workshop.group.is_some() {
+                    self.own(Own::PlayAll, now);
+                }
+            }
+            Own::EditTile(i) => {
+                self.pick(i);
+                if self.workshop.picked.is_some() {
+                    self.own(Own::Edit, now);
+                }
             }
             Own::Play => {
                 if let Some(k) = picked {
                     let trying = Trying { drawing: false, practice: false, run: k.plan.finish.as_ref().map(|f| f.tape.clone()), beat: k.cleared };
                     let level = k.level.clone();
                     (self.run, self.trying) = (None, Some(trying));
-                    self.enter(level, self.levels.len(), HEARTS, Mods::default(), now);
+                    self.enter_own(level, now);
                 }
             }
-            Own::Draw => {
+            Own::Edit => {
                 if let Some(k) = picked {
                     let (plan, file) = (k.plan.clone(), k.file.clone());
                     self.draw_on(plan, Some(file), now);
@@ -592,14 +762,9 @@ impl App {
             Own::Copy => {
                 if let Some(k) = picked {
                     let mut plan = k.plan.clone();
-                    plan.name = format!("{} copy", plan.name);
-                    match self.library.keep(None, &plan) {
-                        Ok(file) => {
-                            (self.workshop.picked, self.workshop.page) = (Some(file), 0);
-                            self.workshop.say("This is the copy.");
-                        }
-                        Err(e) => self.workshop.say(e),
-                    }
+                    plan.name = format!("{} copy", plan.title());
+                    let words = self.take_in_level(&plan).map_or_else(|e| e, |_| "This is the copy.".into());
+                    self.workshop.say(words);
                 }
             }
             Own::Code => {
@@ -612,10 +777,7 @@ impl App {
                     self.workshop.say(words);
                 }
             }
-            Own::Bin => {
-                self.workshop.sure = true;
-                self.menu.turn_to(0);
-            }
+            Own::Bin => self.ask(Step::Bin),
             Own::ReallyBin => {
                 if let Some(f) = self.workshop.picked.take()
                     && self.library.remove(&f)
@@ -624,15 +786,120 @@ impl App {
                 }
                 self.menu.turn_to(0);
             }
-            Own::Unpick => {
-                self.workshop.picked = None;
+            // The page itself knows how many there are.
+            Own::Turn(by) => self.workshop.page = self.workshop.page.saturating_add_signed(by as isize),
+            Own::NewGroup => {
+                self.regroup(|l| l.group("", &[]));
+                self.workshop.group = Some(0);
+                self.ask(Step::Fill);
+            }
+            Own::PutIn => self.ask(Step::PutIn),
+            Own::PutInNew => {
+                if let Some(file) = self.workshop.picked.take() {
+                    self.workshop.say("Here is the new group. Add more levels, or give it a name.");
+                    self.regroup(|l| l.group("", &[file]));
+                    self.workshop.show(Some(0));
+                }
                 self.menu.turn_to(0);
             }
-            Own::Turn(by) => {
-                let last = self.library.levels.len().saturating_sub(1) / A_PAGE;
-                self.workshop.page = (self.workshop.page as i32 + by).clamp(0, last as i32) as usize;
+            Own::TakeOut => {
+                if let Some(file) = self.workshop.picked.take() {
+                    self.workshop.say("It is in no group now.");
+                    self.regroup(|l| l.put(&file, None));
+                }
+                self.menu.turn_to(0);
+            }
+            Own::Move(by) => {
+                if let Some(file) = &self.workshop.picked {
+                    match self.library.shift(file, by) {
+                        Ok(true) => self.workshop.turn_to_level(&self.library, &file.clone()),
+                        Ok(false) => self.workshop.say(if by < 0 { "It is the first already." } else { "It is the last already." }),
+                        Err(e) => self.workshop.say(e),
+                    }
+                }
+            }
+            Own::Fill => self.ask(Step::Fill),
+            Own::Name => {
+                let text = self.workshop.group.and_then(|g| self.library.groups.get(g)).map_or(String::new(), |g| g.name.clone());
+                self.workshop.naming = Some(Naming::of(text));
+            }
+            Own::Named => {}
+            Own::PassOn => {
+                self.workshop.packed = self.workshop.group.map(|g| self.library.pack(g));
+                self.ask(Step::PassOn);
+            }
+            Own::GroupCode => {
+                if let Some(Ok(p)) = &self.workshop.packed {
+                    let words = if self.clipboard.set(&p.code) { workshop::copied(p) } else { "The clipboard is busy. Try again.".into() };
+                    self.workshop.say(words);
+                }
+            }
+            Own::GroupFile => {
+                if let (Some(Ok(p)), Some(g)) = (&self.workshop.packed, self.workshop.group) {
+                    let words = match self.library.export_group(g, p) {
+                        Ok(path) => format!("Saved as {}, with {} in it.{}", path.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned()), workshop::levels(p.levels), parcel::excuse(&p.left)),
+                        Err(e) => e,
+                    };
+                    self.workshop.say(words);
+                }
+            }
+            Own::Sent => match self.library.shared() {
+                Some(folder) => self.show_folder(Some(folder)),
+                None => self.workshop.say("There is nothing in it yet. Save the file first."),
+            },
+            Own::PlayAll => {
+                let tour = self.workshop.tour(&self.library);
+                if tour.is_some_and(|t| t.aside(&self.runs).is_some()) { self.ask(Step::Play) } else { self.begin_tour(false, now) }
+            }
+            Own::GoOn => self.begin_tour(true, now),
+            Own::Afresh => self.begin_tour(false, now),
+            Own::Apart => self.ask(Step::Apart),
+            Own::ReallyApart => {
+                if let Some(g) = self.workshop.group {
+                    self.workshop.say("Its levels are each by themselves again.");
+                    self.regroup(|l| l.take_apart(g));
+                }
+                self.workshop.show(None);
+                self.menu.turn_to(0);
             }
         }
+    }
+
+    /// Has the page ask something, from its first button on.
+    fn ask(&mut self, step: Step) {
+        (self.workshop.step, self.workshop.page) = (Some(step), 0);
+        self.menu.turn_to(0);
+    }
+
+    /// Changes something about the groups. If that cannot be saved, there is nothing more important to say.
+    fn regroup(&mut self, change: impl FnOnce(&mut Library) -> Result<(), String>) {
+        if let Err(e) = change(&mut self.library) {
+            self.workshop.say(e);
+        }
+    }
+
+    /// Somebody has chosen one of the tiles.
+    fn pick(&mut self, place: usize) {
+        let Some(item) = self.workshop.items(&self.library).get(place).copied() else { return };
+        match (item, self.workshop.step) {
+            (Item::Group(g), Some(Step::PutIn)) => {
+                self.workshop.step = None;
+                if let Some(file) = self.workshop.picked.take() {
+                    self.workshop.say(format!("It is in {} now.", self.library.title(g)));
+                    self.regroup(|l| l.put(&file, Some(g)));
+                }
+                self.workshop.turn_to(&self.library, |i| i == item);
+            }
+            (Item::Group(g), _) => self.workshop.show(Some(g)),
+            (Item::Level(i), Some(Step::Fill)) => {
+                let file = self.library.levels[i].file.clone();
+                let to = self.workshop.group.filter(|_| self.library.group_of(&file).is_none());
+                // The next one to choose is likely beside it, so the keys stay where they are.
+                return self.regroup(|l| l.put(&file, to));
+            }
+            (Item::Level(i), _) => self.workshop.picked = Some(self.library.levels[i].file.clone()),
+        }
+        self.menu.turn_to(0);
     }
 
     /// Opens the folder with the player's levels in the system's own window.
@@ -678,39 +945,33 @@ impl App {
     /// Goes back to a run that was put aside.
     fn carry_on(&mut self, show: bool, now: Instant) {
         let Some(open) = self.runs.aside(show).clone() else { return };
-        // Only presses were kept. Playing them through again shows where they led.
         let (levels, story) = (&self.levels, &self.story);
         let place = |id: &str| levels.iter().position(|l| l.id == id);
         let jobs: Vec<(usize, &Leg)> = open.legs.iter().filter_map(|l| Some((place(&l.level)?, l))).collect();
-        let revive = |(i, leg): (usize, &Leg)| {
-            let level = &levels[i];
-            let mods = story.rules(open.hp, &open.gifts[..given(levels, story, i).min(open.gifts.len())]);
-            let play = |t| Attempt::replay(t, level, open.hp, &mods);
-            Take {
-                level: i,
-                split: leg.split,
-                ticks: leg.ticks,
-                tries: leg.tries,
-                run: leg.run.finish(level, open.hp, &mods, leg.split).map(play).unwrap_or_default(),
-                failed: leg.failed.iter().filter_map(|k| k.failure(level)).map(play).collect(),
-            }
-        };
-        let tape: Vec<Take> = std::thread::scope(|s| {
-            let revive = &revive;
-            let all: Vec<_> = jobs.into_iter().map(|j| s.spawn(move || revive(j))).collect();
-            all.into_iter().filter_map(|t| t.join().ok()).collect()
-        });
+        let tape = revive(&jobs, levels, |i| (open.hp, story.rules(open.hp, &open.gifts[..given(levels, story, i).min(open.gifts.len())])));
         // The gift for the next level may have been taken already.
         let chosen = (open.gifts.len() > tape.last().map_or(0, |t| given(levels, story, t.level))).then(|| *open.gifts.last().unwrap_or(&0));
         self.run = Some(Run { gifts: open.gifts, tape, chosen, ..self.new_run(show, open.hp) });
         self.move_on(now);
     }
 
+    /// Plays the group that is open from one end to the other, or on from where that was left off.
+    fn begin_tour(&mut self, on: bool, now: Instant) {
+        let Some(tour) = self.workshop.tour(&self.library) else { return };
+        let open = tour.aside(&self.runs).filter(|_| on);
+        let tape = open.map_or(Vec::new(), |o| revive(&o.legs.iter().enumerate().collect::<Vec<_>>(), &tour.levels, |i| tour.levels[i].terms()));
+        self.run = Some(Run::through(tour, tape));
+        // Places count in the group now, and have nothing to do with the level played last.
+        self.last_level = None;
+        self.move_on(now);
+    }
+
     /// Puts the run somewhere safe, after every level and every gift.
     fn keep_run(&mut self) {
         let Some(run) = self.run.as_ref().filter(|_| self.autoplay.is_none()) else { return };
+        let levels = run.list(&self.levels);
         let leg = |t: &Take| {
-            let level = &self.levels[t.level];
+            let level = &levels[t.level];
             let last = t.failed.len().saturating_sub(FAILURES_KEPT);
             Leg {
                 level: level.id.clone(),
@@ -722,7 +983,7 @@ impl App {
             }
         };
         let open = Some(Open { hp: run.hp, gifts: run.gifts.clone(), legs: run.tape.iter().map(leg).collect() });
-        *self.runs.aside(run.show) = open;
+        run.put_aside(&mut self.runs, open);
         self.shelf.keep_runs(&self.runs);
     }
 
@@ -733,12 +994,18 @@ impl App {
         if !run.levels.contains(&next) {
             return self.watch();
         }
-        if run.chosen.is_none() && self.story.before(&self.levels[next].id).is_some() {
+        let level = run.list(&self.levels)[next].clone();
+        if run.chosen.is_none() && self.story.before(&level.id).is_some() {
             return self.open(Page::Story);
         }
         run.chosen = None;
-        let (hp, mods) = (run.hp, self.story.rules(run.hp, &run.gifts));
-        self.enter_level(next, hp, mods, now);
+        // In a group everybody gets on each level what they would get on it by itself.
+        let (title, (hp, mods)) = match &run.tour {
+            Some(tour) => (format!("{} of {}   {}", next + 1, tour.levels.len(), level.name), level.terms()),
+            None => (carnival::title(&level, "   "), (run.hp, self.story.rules(run.hp, &run.gifts))),
+        };
+        self.trying = None;
+        self.enter(level, next, title, hp, mods, now);
     }
 
     /// The clips for the story screen that comes next.
@@ -755,7 +1022,7 @@ impl App {
     /// Shows the whole run again.
     fn watch(&mut self) {
         let began = Instant::now();
-        let outro = self.run.as_ref().and_then(|r| Outro::new(&r.tape, &self.levels, &self.art, &mut self.text));
+        let outro = self.run.as_ref().and_then(|r| Outro::new(&r.tape, r.list(&self.levels), &self.art, &mut self.text));
         log::info!("outro ready after {:?}", began.elapsed());
         let Some(mut outro) = outro else { return self.open(Page::Complete) };
         self.orders.scenery = Some(std::mem::take(&mut outro.quads));
@@ -766,14 +1033,50 @@ impl App {
     /// The run is over: remember it.
     fn run_finished(&mut self) {
         let Some(run) = self.run.as_mut() else { return };
-        run.best = self.runs.best(run.hp, run.levels.len()).cloned();
+        run.best = match &run.tour {
+            Some(tour) => tour.best(&self.runs),
+            None => self.runs.best(run.hp, run.levels.len()),
+        }
+        .cloned();
         if self.autoplay.is_some() {
             return;
         }
-        let splits = run.tape.iter().map(|t| (self.levels[t.level].id.clone(), t.ticks)).collect();
-        self.runs.done.push(Done { hp: run.hp, ticks: run.ticks(), gifts: run.gifts.clone(), splits });
-        *self.runs.aside(run.show) = None;
+        let splits = run.tape.iter().map(|t| (run.list(&self.levels)[t.level].id.clone(), t.ticks)).collect();
+        let done = Done { hp: run.hp, ticks: run.ticks(), gifts: run.gifts.clone(), splits };
+        match &run.tour {
+            Some(tour) => tour.finished(&mut self.runs, done),
+            None => self.runs.done.push(done),
+        }
+        run.put_aside(&mut self.runs, None);
         self.shelf.keep_runs(&self.runs);
+    }
+
+    /// The one of the player's own levels that a run is the first to finish, if there is one: then it is what others have to
+    /// beat. As long as they stay at a level nobody had finished when they began, a better one takes its place.
+    fn finishes(&self, level: &Level, ticks: u32) -> Option<String> {
+        let same = |k: &&library::Kept| k.level.id == level.id;
+        let first = self.trying.as_ref().is_some_and(|t| t.beat.is_none());
+        let here = self.workshop.picked.as_deref().filter(|_| first).and_then(|f| self.library.find(f)).filter(same);
+        // It may be there twice, and each of them has to be finished.
+        let open = || self.library.levels.iter().find(|k| same(k) && k.cleared.is_none());
+        here.filter(|k| k.cleared.is_none_or(|c| ticks < c)).or_else(open).map(|k| k.file.clone())
+    }
+
+    /// Keeps a run by hand to the end of a level, wherever it is of use, and says whether it was the best yet.
+    fn keep_time(&mut self, level: &Arc<Level>, ticks: u32, tape: &Tape) -> bool {
+        // Whether the level is finished has nothing to do with records: there may be a better one from another day.
+        if let Some(file) = self.finishes(level, ticks)
+            && let Err(e) = self.library.finish(&file, tape)
+        {
+            log::warn!("the run could not be kept: {e}");
+        }
+        if !self.records.submit(&level.id, ticks) {
+            return false;
+        }
+        self.shelf.keep_records(&self.records);
+        self.ghosts.keep(level, tape);
+        self.shelf.keep_ghosts(&self.ghosts);
+        true
     }
 
     fn finished(&mut self) {
@@ -784,6 +1087,9 @@ impl App {
         let ticks = play.sim.ticks;
         if let Some(run) = &mut self.run {
             let spent = (play.lost + ticks) as u64;
+            // Levels in a group are no easier or harder than by themselves, so a time in one is as good as any other.
+            let own = (run.tour.is_some() && play.bot.is_none()).then(|| (play.level().clone(), play.attempt.tape.clone()));
+            let more = run.levels.end > play.index + 1;
             run.tape.push(Take {
                 level: play.index,
                 run: std::mem::take(&mut play.attempt),
@@ -793,7 +1099,10 @@ impl App {
                 ticks: spent,
             });
             self.photo = Some(photo);
-            if run.levels.end > play.index + 1 { self.keep_run() } else { self.run_finished() }
+            if let Some((level, tape)) = own {
+                self.keep_time(&level, ticks, &tape);
+            }
+            if more { self.keep_run() } else { self.run_finished() }
             return;
         }
         let level = play.level().clone();
@@ -828,24 +1137,13 @@ impl App {
                     (t.beat, t.run) = (Some(ticks), Some(Arc::new(play.attempt.tape.clone())));
                 }
             }
-        } else if by_hand && self.records.submit(&level.id, ticks) {
-            // Nobody had been to the end of it before, so this is what others have to beat.
-            if self.trying.as_ref().is_some_and(|t| t.beat.is_none())
-                && let Some(k) = self.library.levels.iter().find(|k| k.level.id == level.id)
-            {
-                let (file, mut plan) = (k.file.clone(), k.plan.clone());
-                if plan.finished_by(&play.attempt.tape).is_some()
-                    && let Err(e) = self.library.keep(Some(&file), &plan)
-                {
-                    log::warn!("the run could not be kept: {e}");
+        } else if by_hand {
+            let (tape, trace) = (play.attempt.tape.clone(), play.attempt.trace.clone());
+            if self.keep_time(&level, ticks, &tape) {
+                self.rivals.best = Some(trace);
+                if medal.is_some() {
+                    self.audio.play_home("sfx_medal", 0.0);
                 }
-            }
-            self.shelf.keep_records(&self.records);
-            self.ghosts.keep(&level, &play.attempt.tape);
-            self.shelf.keep_ghosts(&self.ghosts);
-            self.rivals.best = Some(play.attempt.trace.clone());
-            if medal.is_some() {
-                self.audio.play_home("sfx_medal", 0.0);
             }
         }
         self.photo = Some(photo);
@@ -902,14 +1200,18 @@ impl App {
                 self.pause(false, now);
             }
             Do::Leave if self.is_drawing() => self.back_to_drawing(now),
-            Do::Leave if self.trying.is_some() => self.open(Page::Workshop),
+            Do::Leave if self.trying.is_some() => {
+                let back_to = self.workshop.back_to.take();
+                self.open(Page::Workshop);
+                if let Some(at) = back_to {
+                    self.workshop.picked = None;
+                    self.menu.turn_to(at);
+                }
+            }
             Do::Leave => {
                 let course = self.play.as_ref().is_some_and(|p| p.level().is_course());
-                self.open(match self.run {
-                    _ if course => Page::Carnival,
-                    Some(_) => Page::Main,
-                    None => Page::Levels,
-                });
+                let home = if course { Page::Carnival } else { self.run.as_ref().map_or(Page::Levels, Run::home) };
+                self.open(home);
             }
             Do::Next => {
                 let next = self.play.as_ref().map_or(0, |p| p.index + 1);
@@ -919,7 +1221,7 @@ impl App {
             }
             Do::Review => {
                 if let Some(p) = &self.play {
-                    self.review = Some(Review::new(p.level(), TRIAL_HP, &p.attempt));
+                    self.review = Some(Review::new(p.level(), &p.attempt));
                     self.open(Page::Review);
                 }
             }
@@ -969,6 +1271,7 @@ impl App {
                     self.own(Own::Pick(2), now);
                 }
             }
+            _ if page.starts_with("workshop-") => self.show_groups(&page[9..], now)?,
             "remix" => self.open(Page::Remix),
             // The builder with a level in it, or one of its pages: builder, builder-about, builder09-race.
             _ if page.starts_with("builder") => {
@@ -1010,6 +1313,75 @@ impl App {
                 if page.ends_with("outro") { self.watch() } else { self.open(Page::Complete) }
             }
             other => return Err(format!("there is no page called {other}")),
+        }
+        Ok(())
+    }
+
+    /// The page with the player's levels, with some of them in groups, or one of the pages about a group.
+    fn show_groups(&mut self, what: &str, now: Instant) -> Result<(), String> {
+        self.read_library();
+        let mut files = Vec::new();
+        for (i, l) in self.levels.iter().enumerate().take(if what == "many" { 48 } else { 14 }) {
+            let mut plan = Plan::from_level(l);
+            if i % 3 != 1 {
+                let (_, tape) = bot::run(l, bot::Style::Fast, HEARTS, &Mods::default(), 60 * 240, |_| ());
+                plan.finished_by(&tape);
+            }
+            if i % 6 == 4 {
+                plan.name = "WWWW, a name as long as they go".into();
+            }
+            files.push(self.library.keep(None, &plan)?);
+        }
+        let groups: &[(&str, Range<usize>)] = &[("", 3..5), ("WWWW, a name as long as they go", 5..6), ("Tony's Week", 6..12)];
+        if what == "many" {
+            for i in 0..19 {
+                self.library.group(["", "Hard ones", "For Bean, who likes long names"][i % 3], &files[i * 2..i * 2 + 1 + i % 2])?;
+            }
+        } else {
+            groups.iter().try_for_each(|(name, at)| self.library.group(name, &files[at.clone()]))?;
+        }
+        self.open(Page::Workshop);
+        let last = self.workshop.items(&self.library).len() - 1;
+        let steps: &[Own] = match what {
+            "groups" | "many" | "tile" | "stack" => &[],
+            "group" | "tool" => &[Own::Pick(0)],
+            "name" => &[Own::Pick(0), Own::Name],
+            "fill" => &[Own::Pick(0), Own::Fill],
+            "level" => &[Own::Pick(0), Own::Pick(1)],
+            "pass" => &[Own::Pick(0), Own::PassOn, Own::GroupCode],
+            "one" => &[Own::Pick(1), Own::PassOn],
+            "apart" => &[Own::Pick(0), Own::Apart],
+            "put" => &[Own::Pick(last), Own::PutIn],
+            "new" => &[Own::NewGroup],
+            "play" => &[Own::Pick(0), Own::PlayAll],
+            "over" | "again" | "go-on" => {
+                // Played by the bots, every one that they have finished.
+                self.own(Own::Pick(0), now);
+                let mut tour = self.workshop.tour(&self.library).ok_or("there is no group")?;
+                tour.levels.retain(|l| l.finished.is_some());
+                let tape = rehearse(&tour.levels, 0..tour.levels.len());
+                self.run = Some(Run::through(tour, tape));
+                match what {
+                    "again" => self.watch(),
+                    "over" => self.open(Page::Complete),
+                    _ => {
+                        // Only the first is as it is in the group, for the second is not finished.
+                        self.run.iter_mut().for_each(|r| r.tape.truncate(1));
+                        self.keep_run();
+                        self.own(Own::PlayAll, now);
+                    }
+                }
+                return Ok(());
+            }
+            other => return Err(format!("there is no page called workshop-{other}")),
+        };
+        steps.iter().for_each(|s| self.own(*s, now));
+        // With something else chosen than the first button: a level, a group, or how to share one.
+        match what {
+            "tile" => self.menu.turn_to(7),
+            "stack" => self.menu.turn_to(4),
+            "tool" => self.menu.turn_to(5),
+            _ => {}
         }
         Ok(())
     }
@@ -1061,9 +1433,14 @@ impl App {
                     b.come_back(&self.art, now);
                 }
             }
-            Page::Workshop if self.workshop.picked.is_some() => self.own(Own::Unpick, now),
+            Page::Workshop => {
+                if !self.step_back() {
+                    self.open(Page::Main);
+                }
+            }
             Page::Remix => self.open(Page::Workshop),
-            Page::Difficulty | Page::Levels | Page::Carnival | Page::Settings | Page::Complete | Page::Workshop => self.open(Page::Main),
+            Page::Complete => self.open(self.run.as_ref().map_or(Page::Main, Run::home)),
+            Page::Difficulty | Page::Levels | Page::Carnival | Page::Settings => self.open(Page::Main),
             Page::Main | Page::Story | Page::Outro | Page::Builder => {}
         }
     }
@@ -1165,6 +1542,10 @@ impl App {
             }
         } else if let Some(act) = self.waiting_for {
             self.bind(act, h.what);
+        } else if self.page == Page::Workshop && self.hear_name(h.what) {
+            // Letters are not for the buttons while there is a name to write.
+        } else if let Some(what) = self.short_cut(h.what) {
+            self.own(what, now);
         } else if restart && self.results.is_some() {
             self.act(Do::Restart, now);
             // The same as in the middle of a level: what is held through it counts.
@@ -1178,6 +1559,25 @@ impl App {
                 Some(Ask::Back) => self.back(now),
                 _ => {}
             }
+        }
+    }
+
+    /// Keys for what people do most with a level or a group, whether its tile is chosen or its page is open.
+    fn short_cut(&self, what: What) -> Option<Own> {
+        let play = match what {
+            What::Key(KeyCode::KeyP, true) | What::Pad(input::Button::North, true) => true,
+            What::Key(KeyCode::KeyE, true) | What::Pad(input::Button::West, true) => false,
+            _ => return None,
+        };
+        let w = &self.workshop;
+        if self.page != Page::Workshop || w.step.is_some() {
+            return None;
+        }
+        match self.menu.focused() {
+            _ if w.picked.is_some() => Some(if play { Own::Play } else { Own::Edit }),
+            Some(Do::Own(Own::Pick(i))) => Some(if play { Own::PlayTile(i) } else { Own::EditTile(i) }),
+            _ if play && w.group.is_some_and(|g| !self.library.members(g).is_empty()) => Some(Own::PlayAll),
+            _ => None,
         }
     }
 
@@ -1265,6 +1665,7 @@ impl App {
         // Neither is worth asking every frame of a level.
         let carnival_open = matches!(self.page, Page::Main | Page::Complete | Page::Remix) && self.carnival_is_open();
         let more = self.results.is_some() && self.play.as_ref().is_some_and(|p| self.may_go_to(p.index + 1));
+        self.workshop.on_pad = self.hands.on_pad;
         if self.page == Page::Builder
             && let Some(b) = &mut self.builder
         {
@@ -1320,7 +1721,7 @@ impl App {
                     gifts::page(&mut pen, giving, &told, now);
                 }
             }
-            Page::Workshop => workshop::page(&mut pen, &mut self.workshop, &self.library, &self.records),
+            Page::Workshop => workshop::page(&mut pen, &mut self.workshop, &self.library, &self.records, &self.runs),
             Page::Remix => {
                 // Nothing is given away that has not been opened yet.
                 let courses = if carnival_open { self.levels.len() } else { self.carnival };
@@ -1328,7 +1729,11 @@ impl App {
             }
             Page::Outro | Page::Builder => {}
             Page::Complete => {
-                if let Some(run) = &self.run {
+                if let Some(run) = &self.run
+                    && let Some(tour) = &run.tour
+                {
+                    tour::over(&mut pen, tour, &run.tape, run.best.as_ref());
+                } else if let Some(run) = &self.run {
                     let gifts = gifts(&self.story, run);
                     let done = Finished { takes: &run.tape, ticks: run.ticks(), hp: run.hp, show: run.show, gifts, best: run.best.as_ref(), carnival: carnival_open };
                     pages::complete(&mut pen, &done, &self.levels);
@@ -1458,4 +1863,33 @@ fn author(level: &Arc<Level>) -> Trace {
     let mut trace = Trace::default();
     bot::run(level, bot::Style::Fast, TRIAL_HP, &Mods::default(), PLAY_RATE.hz() * 90, |s| trace.note(s));
     trace
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sim::Controls;
+
+    /// Somebody else's program may put anything in a group.
+    #[test]
+    fn what_a_group_cannot_bring_along_is_said() {
+        let now = Instant::now();
+        let mut app = App::new(Arc::new(Art::load()), Shelf::nowhere(), Audio::silent(), now).unwrap();
+        app.open(Page::Workshop);
+        let mut plan = Plan::fresh();
+        plan.name = "Straight On".into();
+        plan.fill((0, 19, 80, 5), super::super::build::plan::Tile::ROCK);
+        let mut tape = Tape::blank(true);
+        (0..3000).for_each(|_| tape.note(&Controls { x: 1.0, ..Default::default() }));
+        plan.finished_by(&tape).expect("nothing is in the way");
+        let left = |name: &str| Left { name: name.into(), why: "Nobody has finished it.".into() };
+        // From inside a group that is still empty, which goes when nobody looks at it any more.
+        app.own(Own::NewGroup, now);
+        assert_eq!((app.library.groups.len(), app.workshop.group), (1, Some(0)));
+        let words = app.take_in_group(Opened { name: "Sent".into(), levels: vec![plan.clone(), plan], left: vec![left("Sock"), left("number 4")] }).unwrap();
+        assert_eq!(words, "Here are 2 of its 4 levels. Left out: Sock and number 4. Nobody has finished it.");
+        assert_eq!((app.library.groups.len(), app.workshop.group, app.workshop.step), (1, Some(0), None));
+        assert_eq!((app.library.title(0).as_str(), app.library.members(0).len()), ("Sent", 2));
+        app.draw(now);
+    }
 }

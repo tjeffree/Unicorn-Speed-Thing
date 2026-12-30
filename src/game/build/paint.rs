@@ -4,11 +4,13 @@
 use super::super::biome::BIOMES;
 use super::super::menu::PALE;
 use super::super::save::clock;
+use super::super::story::DIFFICULTIES;
 use super::super::trace::Trace;
 use super::super::view::{BACKDROP_FALL, GOLD, INK, MIDDLE, View, backdrop, unicorn};
 use super::builder::{Builder, Button, DOCK, Edge, Field, Grip, Hand, Picked, SIDE, Sheet, TOP, Tap, Tool};
 use super::edit::{blot, span};
 use super::icons::{self, Icon};
+use super::parcel::ONE_MESSAGE;
 use super::parts::{Part, Stuff, TABS};
 use super::plan::{Kind, MOST, Thing, UP};
 use super::racers::{EVERY, Fate, MARKED, Way};
@@ -17,7 +19,7 @@ use crate::engine::art::Art;
 use crate::engine::canvas::{Area, Canvas, Colour};
 use crate::engine::gfx::{Camera, SCREEN};
 use crate::engine::text::{Align, Face, Style, Type};
-use crate::sim::V2;
+use crate::sim::{HEARTS, MOST_HEARTS, V2};
 use crate::sim::level::Material;
 use crate::sim::player::{FALL_GRAVITY, GOLD_SHOT, GRAVITY, Pose, SHOT, pointing};
 use std::time::Instant;
@@ -28,16 +30,21 @@ const RIM: Colour = Colour(1.0, 1.0, 1.0, 0.13);
 const REST: Colour = Colour(1.0, 1.0, 1.0, 0.07);
 const OVER: Colour = Colour(1.0, 1.0, 1.0, 0.17);
 pub const LIT: Colour = Colour(0.84, 0.95, 0.39, 1.0);
-const DARK: Colour = Colour(0.10, 0.09, 0.14, 1.0);
-const GO: Colour = Colour(0.36, 0.80, 0.42, 1.0);
+pub(super) const DARK: Colour = Colour(0.10, 0.09, 0.14, 1.0);
+pub(super) const GO: Colour = Colour(0.36, 0.80, 0.42, 1.0);
 const BAD: Colour = Colour(1.0, 0.42, 0.42, 1.0);
 /// The way the player went, the way the last test unicorn went, and the way the solver found.
 const MINE: Colour = Colour(0.55, 0.88, 1.0, 1.0);
 const THEIRS: Colour = Colour(1.0, 0.62, 0.84, 1.0);
 const FOUND: Colour = GOLD;
 
-const fn strong(size: f32, colour: Colour) -> Style {
+pub(super) const fn strong(size: f32, colour: Colour) -> Style {
     Style::new(size, colour).face(Face::Strong)
+}
+
+/// How many hearts, in words.
+pub(super) fn hearts(n: i32) -> String {
+    if n == 1 { "1 heart".into() } else { format!("{n} hearts") }
 }
 
 /// How a button is just now.
@@ -842,10 +849,10 @@ impl Builder {
         ui.c.fill(Area::new(0.0, TOP - 3.0, SCREEN.0, 3.0), biome.accent.fade(0.8));
         ui.icon(Area::new(12.0, 10.0, 60.0, 50.0), Icon::Menu, Tap::Open(Sheet::Menu), "Menu (Esc)", Look::Rest);
         let typed = self.typing.as_ref().filter(|t| t.field == Field::Name).map(|t| t.text.as_str());
-        ui.field(Area::new(84.0, 10.0, 420.0, 50.0), if self.plan.name.is_empty() { "Untitled" } else { &self.plan.name }, typed.filter(|_| self.sheet.is_none()), Tap::Type(Field::Name), self.age);
+        ui.field(Area::new(84.0, 10.0, 420.0, 50.0), self.plan.title(), typed.filter(|_| self.sheet.is_none()), Tap::Type(Field::Name), self.age);
         let a = Area::new(516.0, 10.0, 270.0, 50.0);
         window_on(ui.c, ui.art, self.plan.biome, Area::new(a.x, a.y, 88.0, a.h));
-        let colour = ui.frame(Area::new(a.x + 88.0, a.y, a.w - 88.0, a.h), Tap::Open(Sheet::About), "Biome, size and scenery", Look::Rest);
+        let colour = ui.frame(Area::new(a.x + 88.0, a.y, a.w - 88.0, a.h), Tap::Open(Sheet::About), "Biome, difficulty, size and scenery", Look::Rest);
         ui.fitted(Area::new(a.x + 98.0, a.y, a.w - 108.0, a.h), biome.name, Align::Centre, strong(20.0, colour));
 
         let (w, h) = self.plan.size();
@@ -855,7 +862,8 @@ impl Builder {
             None => ("Not finished yet".to_string(), PALE.fade(0.75)),
         };
         ui.words(Area::new(806.0, 9.0, 400.0, 28.0), &words, Align::Left, strong(18.0, colour).even());
-        ui.words(Area::new(806.0, 34.0, 400.0, 26.0), &format!("{w} x {h} tiles, {} things", self.plan.things.len()), Align::Left, strong(16.0, PALE.fade(0.6)));
+        let hearts = if self.plan.hearts == HEARTS { String::new() } else { format!(", {}", hearts(self.plan.hearts)) };
+        ui.words(Area::new(806.0, 34.0, 400.0, 26.0), &format!("{w} x {h} tiles, {} things{hearts}", self.plan.things.len()), Align::Left, strong(16.0, PALE.fade(0.6)));
 
         let (undo, redo) = self.can();
         let look = |yes: bool| if yes { Look::Rest } else { Look::Off };
@@ -881,7 +889,11 @@ impl Builder {
             (Icon::Rubber, Tool::Rub, "Rubber (E)"),
             (Icon::Select, Tool::Select, "Select (V). Drag a box, then move, copy or mirror it"),
         ];
-        ui.slab(Area::new(0.0, TOP, SIDE - 4.0, 470.0), BAR.fade(0.85));
+        // The columns have a few words in them for what their buttons have in common.
+        let sort = |ui: &mut Ui, x: f32, y: f32, words: &str| {
+            ui.words(Area::new(x, y, 64.0, 18.0), words, Align::Centre, strong(14.0, PALE.fade(0.7)));
+        };
+        ui.slab(Area::new(0.0, TOP, SIDE - 4.0, 550.0), BAR.fade(0.85));
         for (i, (icon, tool, tip)) in tools.into_iter().enumerate() {
             ui.icon(cell(8.0, i as f32), icon, Tap::Tool(tool), tip, if self.tool == tool { Look::On } else { Look::Rest });
         }
@@ -890,9 +902,20 @@ impl Builder {
         ui.words(Area::new(a.x, a.y + 12.0, a.w, 32.0), &self.across.to_string(), Align::Centre, strong(24.0, Colour::WHITE));
         ui.button(Area::new(a.x, a.y + 46.0, 31.0, 36.0), "-", Tap::Across(-1), "Thinner brush ([)", if self.across > 1 { Look::Rest } else { Look::Off });
         ui.button(Area::new(a.x + 33.0, a.y + 46.0, 31.0, 36.0), "+", Tap::Across(1), "Thicker brush (])", if self.across < 9 { Look::Rest } else { Look::Off });
+        let a = Area::new(a.x, a.y + 114.0, a.w, a.h);
+        let (icon, name, tip) = match self.ramps {
+            true => (Icon::Ramps, "Ramps", "Rock, wood and bedrock get small ramps to their steps (R). Press for plain blocks"),
+            false => (Icon::Blocks, "Blocks", "Rock, wood and bedrock are drawn in plain blocks (R). Press for small ramps to their steps"),
+        };
+        ui.words(Area::new(a.x, a.y - 20.0, a.w, 18.0), name, Align::Centre, strong(14.0, PALE.fade(0.7)));
+        ui.icon(a, icon, Tap::Ramps, tip, if !self.in_blocks() { Look::Off } else if self.ramps { Look::On } else { Look::Rest });
 
         let right = SCREEN.0 - SIDE + 12.0;
-        ui.slab(Area::new(SCREEN.0 - SIDE + 4.0, TOP, SIDE - 4.0, 470.0), BAR.fade(0.85));
+        ui.slab(Area::new(SCREEN.0 - SIDE + 4.0, TOP, SIDE - 4.0, 550.0), BAR.fade(0.85));
+        sort(ui, right, TOP + 10.0, "Test");
+        sort(ui, right, TOP + 370.0, "View");
+        // The first five are for trying the level out, and the last two for looking at it.
+        let cell = |x: f32, i: f32| cell(x, i + if i < 5.0 { 0.3 } else { 0.95 });
         // The unicorn that sets off every five seconds, and how long until the next.
         let a = cell(right, 0.0);
         let on = self.racers.on;
@@ -918,7 +941,7 @@ impl Builder {
             ui.icon(cell(right, 1.0 + i as f32), icon, tap, tip, if on { Look::On } else { Look::Rest });
         }
         if let Some(seconds) = self.scout.busy() {
-            ui.tag((SCREEN.0 - SIDE - 104.0, TOP + 14.0 + 2.0 * 64.0 + 29.0), &format!("Looking, {seconds:.0} s ahead"), GOLD);
+            ui.tag((SCREEN.0 - SIDE - 104.0, TOP + 14.0 + 2.3 * 64.0 + 29.0), &format!("Looking, {seconds:.0} s ahead"), GOLD);
         }
     }
 
@@ -980,6 +1003,7 @@ impl Builder {
             Some(_) => return,
             None => match self.tool {
                 Tool::Draw if self.part.stuff == Stuff::Ramp => format!("{}. {} R flips it.", self.part.title(), self.part.says),
+                Tool::Draw if self.in_blocks() => format!("{}. {} {}", self.part.title(), self.part.says, if self.ramps { "R leaves out the ramps." } else { "R adds small ramps to its steps." }),
                 Tool::Draw => format!("{}. {}", self.part.title(), self.part.says),
                 Tool::Box => "Box. Drag from corner to corner. With the right button it takes everything away.".into(),
                 Tool::Fill => "Fill. Click in a closed space to fill it, or on land to change what it is made of.".into(),
@@ -1025,13 +1049,13 @@ impl Builder {
         let list: [(&str, Tap); 7] = [
             ("Keep drawing", Tap::Close),
             ("Play it", Tap::Play),
-            ("Biome, size and scenery", Tap::Open(Sheet::About)),
+            ("Biome, difficulty and size", Tap::Open(Sheet::About)),
             ("Share", Tap::Open(Sheet::Share)),
             ("Keys", Tap::Open(Sheet::Help)),
             ("Settings", Tap::Settings),
             ("Back to my levels", Tap::Leave),
         ];
-        let a = Self::page(ui, 560.0, 126.0 + list.len() as f32 * 66.0 + 34.0, if self.plan.name.is_empty() { "Untitled" } else { &self.plan.name });
+        let a = Self::page(ui, 560.0, 126.0 + list.len() as f32 * 66.0 + 34.0, self.plan.title());
         for (i, (words, tap)) in list.into_iter().enumerate() {
             ui.button(Area::new(a.x, a.y + i as f32 * 66.0, a.w, 56.0), words, tap, "", if i == 1 { Look::Go } else { Look::Rest });
         }
@@ -1039,7 +1063,7 @@ impl Builder {
     }
 
     fn draw_about(&self, ui: &mut Ui) {
-        let a = Self::page(ui, 1240.0, 790.0, "Biome, size and scenery");
+        let a = Self::page(ui, 1240.0, 906.0, "Biome, difficulty, size and scenery");
         let typed = |f: Field| self.typing.as_ref().filter(|t| t.field == f).map(|t| t.text.as_str());
         for (i, (words, value, f)) in [("Name", &self.plan.name, Field::Name), ("Made by", &self.plan.by, Field::By)].into_iter().enumerate() {
             let x = a.x + i as f32 * 594.0;
@@ -1056,6 +1080,18 @@ impl Builder {
             ui.fitted(Area::new(s.x + 6.0, s.y + s.h - 33.0, s.w - 12.0, 30.0), biome.name, Align::Centre, strong(18.0, if on { DARK } else { Colour::WHITE }));
         }
         let y = top + 2.0 * (tall + 10.0) + 14.0;
+        let n = self.plan.hearts;
+        ui.words(Area::new(a.x, y, 200.0, 30.0), "Difficulty", Align::Left, Style::new(20.0, LIT));
+        ui.words(Area::new(a.x + 200.0, y + 2.0, 960.0, 28.0), "The hearts everybody gets who plays it. After a change it has to be finished again.", Align::Left, strong(16.0, PALE.fade(0.8)));
+        for (i, (name, hearts)) in DIFFICULTIES.into_iter().enumerate() {
+            let look = if hearts == n { Look::On } else { Look::Rest };
+            ui.button(Area::new(a.x + i as f32 * 262.0, y + 42.0, 252.0, 44.0), &format!("{name} ({hearts})"), Tap::Hearts(hearts), "", look);
+        }
+        let x = a.x + 3.0 * 262.0 + 30.0;
+        ui.button(Area::new(x, y + 42.0, 52.0, 44.0), "-", Tap::Hearts(n - 1), "", if n > 1 { Look::Rest } else { Look::Off });
+        ui.words(Area::new(x + 56.0, y + 42.0, 150.0, 44.0), &hearts(n), Align::Centre, strong(20.0, Colour::WHITE));
+        ui.button(Area::new(x + 210.0, y + 42.0, 52.0, 44.0), "+", Tap::Hearts(n + 1), "", if n < MOST_HEARTS { Look::Rest } else { Look::Off });
+        let y = y + 116.0;
         let (w, h) = self.plan.size();
         ui.words(Area::new(a.x, y, 560.0, 30.0), &format!("Size: {w} wide, {h} high"), Align::Left, Style::new(20.0, LIT));
         ui.words(Area::new(a.x, y + 30.0, 560.0, 24.0), "Or pull the white handles on the edges of the level.", Align::Left, strong(16.0, PALE.fade(0.8)));
@@ -1092,7 +1128,7 @@ impl Builder {
         small_map(ui.c, &self.map, self.plan.size(), frame);
         ui.c.outline(frame, 1.0, 2.0, RIM);
         let x = a.x + 490.0;
-        ui.fitted(Area::new(x, a.y, a.w - 490.0, 40.0), if self.plan.name.is_empty() { "Untitled" } else { &self.plan.name }, Align::Left, Style::new(28.0, Colour::WHITE));
+        ui.fitted(Area::new(x, a.y, a.w - 490.0, 40.0), self.plan.title(), Align::Left, Style::new(28.0, Colour::WHITE));
         ui.words(Area::new(x, a.y + 42.0, 400.0, 26.0), BIOMES[self.plan.biome].name, Align::Left, strong(19.0, BIOMES[self.plan.biome].accent));
         ui.words(Area::new(x, a.y + 82.0, 90.0, 44.0), "Made by", Align::Left, strong(18.0, PALE));
         let typed = self.typing.as_ref().filter(|t| t.field == Field::By).map(|t| t.text.as_str());
@@ -1119,7 +1155,7 @@ impl Builder {
         let (says, some) = match &self.code {
             Ok(code) => {
                 let letters = code.len();
-                let fits = if letters <= 2000 { "fits in one chat message" } else { "too long for some chats, so send the file" };
+                let fits = if letters <= ONE_MESSAGE { "fits in one chat message" } else { "too long for some chats, so send the file" };
                 (format!("Your time and your run go with it, for others to race. {letters} letters: {fits}."), format!("{}{}", &code[..letters.min(70)], if letters > 70 { "..." } else { "" }))
             }
             Err(e) => (e.clone(), String::new()),
@@ -1148,7 +1184,7 @@ impl Builder {
                 ("W A S D", "Move the view too, faster with Shift"),
                 ("1 to 0", "The parts at the bottom"),
                 ("Q", "Take what is under the pointer in hand"),
-                ("R", "Turn it, or mirror a piece"),
+                ("R", "Turn it, mirror a piece, or blocks with ramps"),
                 ("[  ]", "Thinner and thicker brush"),
             ],
             &[
@@ -1157,7 +1193,7 @@ impl Builder {
                 ("Ctrl+C  X  V", "Copy, cut and paste"),
                 ("Ctrl+D", "Another one of these"),
                 ("Delete", "Take it away"),
-                ("Shift", "Hills in steps. The start sideways"),
+                ("Shift", "Draw without ramps. The start sideways"),
                 ("K", "Shuffle the scenery"),
                 ("G", "Grid"),
                 ("C", "See all of it, and back"),

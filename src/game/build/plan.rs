@@ -6,9 +6,8 @@
 
 use super::super::biome::BIOMES;
 use crate::sim::level::{Blow, Cell, Level, Material, Scatter, Slope, TILE};
-use crate::sim::mods::Mods;
 use crate::sim::tape::Tape;
-use crate::sim::{FIRST_RULES, HEARTS, Outcome, RULES};
+use crate::sim::{FIRST_RULES, HEARTS, MOST_HEARTS, Outcome, RULES};
 use std::cmp::Ordering;
 use std::fmt::Write as _;
 use std::sync::Arc;
@@ -390,6 +389,8 @@ pub struct Plan {
     pub scatter: Scatter,
     /// The version of the rules it is played by, which is the one it was begun with. See [`RULES`].
     pub rules: u32,
+    /// How many hearts everybody gets, which is how hard it is.
+    pub hearts: i32,
     /// Proof that it can be done. It may be out of date until somebody has looked: see [`Plan::cleared`].
     pub finish: Option<Finish>,
 }
@@ -416,7 +417,8 @@ impl Finish {
 
     /// Whether playing it again gets to the goal, on the very tick it says.
     pub fn holds(&self, level: &Arc<Level>) -> bool {
-        let end = self.tape.play(level, HEARTS, &Mods::default(), |_| ());
+        let (hearts, mods) = level.terms();
+        let end = self.tape.play(level, hearts, &mods, |_| ());
         end.outcome == Outcome::Finished && end.ticks == self.ticks()
     }
 }
@@ -445,6 +447,7 @@ impl Plan {
             things: Vec::new(),
             scatter: Scatter { seed: 1, lush: 1.0 },
             rules: RULES,
+            hearts: HEARTS,
             finish: None,
         }
     }
@@ -518,6 +521,7 @@ impl Plan {
         self.by = one_line(&self.by, BY_LONG);
         self.biome = self.biome.min(BIOMES.len() - 1);
         self.rules = self.rules.clamp(FIRST_RULES, RULES);
+        self.hearts = self.hearts.clamp(1, MOST_HEARTS);
         self.scatter.lush = neat(if self.scatter.lush.is_finite() { self.scatter.lush.clamp(0.0, 4.0) } else { 1.0 });
         // With room for the unicorn over its feet and to its right, and for the goal, which is two tiles wide.
         self.spawn = (self.spawn.0.clamp(0, self.w - 1), self.spawn.1.clamp(1, self.h));
@@ -573,12 +577,21 @@ impl Plan {
         out
     }
 
+    /// What to call it, for it may have no name.
+    pub fn title(&self) -> &str {
+        if self.name.is_empty() { "Untitled" } else { &self.name }
+    }
+
     /// The lines that say how it plays, and those that say how it looks.
     fn lines(&self) -> (String, String) {
         let mut plan = self.clone();
         plan.tidy();
         let (mut rules, mut looks) = (String::new(), String::new());
         let _ = writeln!(rules, "rules {}\nsize {} {}\nspawn {} {}\ngoal {} {}", plan.rules, plan.w, plan.h, plan.spawn.0, plan.spawn.1, plan.goal.0, plan.goal.1);
+        if plan.hearts != HEARTS {
+            // Only then, for this is in the id, and the levels from before there was a choice keep theirs.
+            let _ = writeln!(rules, "hearts {}", plan.hearts);
+        }
         // Slopes a tile at a time, for the gentle ones come in pairs and one of a pair may have gone.
         for y in 0..plan.h {
             for x in 0..plan.w {
@@ -614,7 +627,7 @@ impl Plan {
         let (rules, looks) = self.lines();
         let mut plan = Self { tiles: Vec::new(), things: Vec::new(), ..self.clone() };
         plan.tidy_words();
-        let mut text = format!("name {}\nbiome {}\ntags homemade\n", if plan.name.is_empty() { "Untitled" } else { &plan.name }, BIOMES[plan.biome].key);
+        let mut text = format!("name {}\nbiome {}\ntags homemade\n", plan.title(), BIOMES[plan.biome].key);
         if !plan.by.is_empty() {
             let _ = writeln!(text, "by {}", plan.by);
         }
@@ -651,7 +664,7 @@ impl Plan {
         p.by.clone_from(&l.by);
         p.biome = super::super::biome::of(l);
         (p.spawn, p.goal) = (l.spawn, l.goal);
-        p.rules = l.rules;
+        (p.rules, p.hearts) = (l.rules, l.hearts);
         p.scatter = l.scatter.unwrap_or(Scatter { seed: fnv(&l.name) as u32 % SEEDS, lush: 1.0 });
         for y in 0..p.h {
             for x in 0..p.w {
@@ -706,7 +719,8 @@ impl Plan {
     /// way for a level to become a finished one.
     pub fn finished_by(&mut self, tape: &Tape) -> Option<u32> {
         let level = Arc::new(self.to_level().ok()?);
-        let end = tape.play(&level, HEARTS, &Mods::default(), |_| ());
+        let (hearts, mods) = level.terms();
+        let end = tape.play(&level, hearts, &mods, |_| ());
         if end.outcome != Outcome::Finished {
             return None;
         }
@@ -738,6 +752,34 @@ pub fn px(v: f64) -> f32 {
 
 #[cfg(test)]
 mod tests {
+    /// Thorns in the way of somebody who runs straight through them.
+    #[test]
+    fn the_hearts_go_with_the_level() {
+        let mut p = Plan::blank(40, 17);
+        p.fill((0, 12, 40, 5), Tile::ROCK);
+        (p.spawn, p.goal) = ((3, 12), (30, 12));
+        p.things.push(Thing { w: 3, ..Thing::new(Kind::Bramble, 12.0, 12.0) });
+        let mut tape = Tape::blank(true);
+        (0..3000).for_each(|_| tape.note(&crate::sim::Controls { x: 1.0, ..Default::default() }));
+        assert!(!p.to_text().contains("hearts"), "the usual number goes without saying");
+        let usual = p.id();
+        assert!(p.finished_by(&tape).is_some());
+        for (hearts, done) in [(1, false), (4, true), (10, true), (5, true)] {
+            p.hearts = hearts;
+            let level = Arc::new(p.to_level().unwrap());
+            assert_eq!((level.hearts, level.terms().1.easy, p.id() == usual), (hearts, false, hearts == 5));
+            assert_eq!(p.cleared(&level).is_some(), hearts == 5, "it has to be finished again with {hearts}");
+            assert_eq!(p.clone().finished_by(&tape).is_some(), done, "{hearts} hearts");
+            assert_eq!(Plan::from_text(&p.to_text()).unwrap().hearts, hearts);
+        }
+        p.hearts = 99;
+        p.tidy();
+        assert_eq!(p.hearts, 10);
+        for bad in ["0", "11", "-3", "many", ""] {
+            assert!(Level::parse("x", &format!("size 40 17\nhearts {bad}")).is_err(), "{bad}");
+        }
+    }
+
     use super::*;
 
     fn all() -> Vec<Arc<Level>> {

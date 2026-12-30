@@ -7,7 +7,6 @@ use super::super::trace::{Attempt, Trace};
 use crate::sim::V2;
 use crate::sim::hunt::{Found, Watch, explore_watched};
 use crate::sim::level::Level;
-use crate::sim::mods::Mods;
 use crate::threads;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -58,7 +57,7 @@ impl Scout {
             let threads = (threads::all() / 2).clamp(1, 6);
             let mut end = (None, Vec::new());
             for width in WIDTHS {
-                end = explore_watched(&level, &Mods::default(), true, LONGEST, width, threads, &seen);
+                end = explore_watched(&level, &level.terms().1, true, LONGEST, width, threads, &seen);
                 if end.0.is_some() || seen.stop.load(Ordering::Relaxed) {
                     break;
                 }
@@ -83,7 +82,8 @@ impl Scout {
             return Some("No way found. The dots are as far as it got.".into());
         };
         let ticks = f.tape.ticks();
-        self.way = Some((Attempt::replay(f.tape, level, 5, &Mods::default()).trace, ticks));
+        let (hearts, mods) = level.terms();
+        self.way = Some((Attempt::replay(f.tape, level, hearts, &mods).trace, ticks));
         Some(format!("There is a way. An expert could do it in {}", clock(ticks)))
     }
 

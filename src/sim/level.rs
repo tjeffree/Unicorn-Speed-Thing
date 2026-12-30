@@ -3,8 +3,9 @@
 //! Coordinates in `.lvl` files are tiles (64 px). A "floor row" y means the surface you stand on is
 //! the top edge of row y. See `docs/LEVELS.md` for the commands.
 
-use super::{FIRST_RULES, RULES, V2};
+use super::{FIRST_RULES, HEARTS, MOST_HEARTS, RULES, V2};
 use super::collide::{Poly, Rect};
+use super::mods::Mods;
 
 pub const TILE: f64 = 64.0;
 /// No number in a level is bigger than this, either way.
@@ -189,6 +190,8 @@ pub struct Level {
     pub scatter: Option<Scatter>,
     /// The version of the rules it is played by: see [`super::RULES`].
     pub rules: u32,
+    /// The hearts whoever made it gives everybody, which is how hard it is. See [`Level::terms`].
+    pub hearts: i32,
     /// That somebody has finished it: in how many ticks, and the id the level had then. The run itself is the fast line.
     pub finished: Option<(u32, String)>,
     /// A number that changes if anything about the level does, so old recordings can be told apart.
@@ -272,7 +275,7 @@ pub fn two_digits(id: &str) -> String {
 
 impl Level {
     pub fn parse(id: &str, text: &str) -> Result<Self, String> {
-        let mut level = Level { id: id.into(), rules: RULES, mark: 0xcbf2_9ce4_8422_2325, ..Default::default() };
+        let mut level = Level { id: id.into(), rules: RULES, hearts: HEARTS, mark: 0xcbf2_9ce4_8422_2325, ..Default::default() };
         let mut fast = false;
         for (n, raw) in text.lines().enumerate() {
             let line = raw.split('#').next().unwrap_or("").trim();
@@ -321,6 +324,12 @@ impl Level {
                 }
                 if self.rules < FIRST_RULES {
                     return Err("there are no levels that old".into());
+                }
+            }
+            "hearts" => {
+                self.hearts = int(0)?;
+                if !(1..=MOST_HEARTS).contains(&self.hearts) {
+                    return Err(format!("there are 1 to {MOST_HEARTS} hearts"));
                 }
             }
             "scatter" => {
@@ -533,6 +542,12 @@ impl Level {
 
     pub fn spawn_px(&self) -> V2 {
         V2::new(self.spawn.0 as f64 * TILE + 10.0, self.spawn.1 as f64 * TILE - 1.0)
+    }
+
+    /// What everybody sets off with when they play it by itself: its hearts, and the usual rules however many those are.
+    /// Whatever plays one of the players' own levels, or a recording of it, goes by this.
+    pub fn terms(&self) -> (i32, Mods) {
+        (self.hearts.max(1), Mods::default())
     }
 
     /// The same level, begun from somewhere else.

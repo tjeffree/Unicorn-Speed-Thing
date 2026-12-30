@@ -15,7 +15,7 @@ later. Unzip it and run `Unicorn Speed Thing.exe`; there is nothing to install.
 - 45 levels in seven places, and a story run with gifts that change how your unicorn moves
 - Time trials with medals, and your best run to race against
 - A carnival of sixteen harder courses for those who finish
-- A level builder, with levels you can share as a short code
+- A level builder, with levels and groups of levels you can share as a code
 - Keyboard or controller
 
 ![Drawing a level in the snow while a unicorn tries it out](screenshots/builder.png)

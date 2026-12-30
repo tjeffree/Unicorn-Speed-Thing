@@ -8,13 +8,14 @@ use super::menu::{BUTTON_HEIGHT, PALE, Pen};
 use super::tail::hue;
 use super::review::Review;
 use super::save::{Audience, Done, Medal, Medals, Records, Rival, Runs, Settings, clock, long_clock};
-use super::story::EASY_HP;
+use super::story::{DIFFICULTIES, EASY_HP};
 use super::trace::Take;
 use super::view::{GOLD, backdrop};
-use crate::engine::canvas::{Area, Colour};
+use crate::engine::art::decode;
+use crate::engine::canvas::{Area, Canvas, Colour};
 use crate::engine::gfx::{SCREEN, VSync};
 use crate::engine::input::Act;
-use crate::engine::text::{Align, Face, Style};
+use crate::engine::text::{Align, Face, Style, Type};
 use crate::sim::level::Level;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -44,7 +45,7 @@ fn buttons(p: Sheet, y: f32, wide: f32, gap: f32, list: &[(&str, Do)]) -> f32 {
 }
 
 /// Buttons side by side, in the middle.
-fn row(p: Sheet, y: f32, wide: f32, gap: f32, list: &[(&str, Do)]) {
+pub fn row(p: Sheet, y: f32, wide: f32, gap: f32, list: &[(&str, Do)]) {
     let mut x = (SCREEN.0 - list.len() as f32 * (wide + gap) + gap) / 2.0;
     for (label, what) in list {
         p.button(Area::new(x, y, wide, BUTTON_HEIGHT), label, *what);
@@ -52,19 +53,50 @@ fn row(p: Sheet, y: f32, wide: f32, gap: f32, list: &[(&str, Do)]) {
     }
 }
 
+/// The name of the game, underlined with everything the tail can be. Returns where the words end.
+fn title(canvas: &mut Canvas, text: &mut Type, y: f32) -> f32 {
+    let words = "UNICORN SPEED THING";
+    let style = Style::new(72.0, Colour::WHITE).outlined(3.5);
+    let y = y + text.lines(canvas, words, SCREEN.0 / 2.0, y, Align::Centre, style);
+    let wide = text.width(style, words);
+    for i in 0..48 {
+        let x = (SCREEN.0 - wide) / 2.0 + wide * i as f32 / 48.0;
+        canvas.fill(Area::new(x, y + 2.0, wide / 48.0 + 0.5, 8.0), hue(i as f32 / 47.0));
+    }
+    y
+}
+
+/// The top of the main menu's sky, in the shade it has there.
+const MENU_SKY: Colour = Colour::hex(0x6E8377);
+
+/// What the window shows while the game gets ready. The graphics card has no pictures yet, so this is all boxes and
+/// letters, for a [`Still`](crate::engine::still::Still).
+pub fn splash(canvas: &mut Canvas, text: &mut Type) {
+    const PX: f32 = 12.0;
+    canvas.fill(Area::new(0.0, 0.0, SCREEN.0, SCREEN.1), MENU_SKY);
+    match decode("images/sprites/unicorn_sprites.png") {
+        Ok(sheet) => {
+            // The first picture on the sheet is the unicorn standing still. They are as wide as they are high.
+            let side = sheet.h as usize;
+            let left = (SCREEN.0 - side as f32 * PX) / 2.0;
+            for (i, px) in sheet.rgba.as_chunks::<4>().0.iter().enumerate() {
+                let (x, y) = (i % sheet.w as usize, i / sheet.w as usize);
+                if x < side && px[3] > 0 {
+                    let c = Colour::hex(u32::from_be_bytes([0, px[0], px[1], px[2]]));
+                    canvas.fill(Area::new(left + x as f32 * PX, 346.0 + y as f32 * PX, PX, PX), c);
+                }
+            }
+        }
+        Err(e) => log::error!("the unicorn on the splash screen: {e}"),
+    }
+    title(canvas, text, 556.0);
+}
+
 /// `open` says where an unfinished run has got to, if there is one.
 pub fn main_menu(p: Sheet, open: Option<&str>, carnival: bool) {
     menu_backdrop(p, 0.35);
     p.in_the_middle(|p| {
-        let title = "UNICORN SPEED THING";
-        let style = Style::new(72.0, Colour::WHITE).outlined(3.5);
-        let y = p.words(title, 0.0, style);
-        let wide = p.text.width(style, title);
-        // Underlined with everything the tail can be.
-        for i in 0..48 {
-            let x = (SCREEN.0 - wide) / 2.0 + wide * i as f32 / 48.0;
-            p.canvas.fill(Area::new(x, y + 2.0, wide / 48.0 + 0.5, 8.0), hue(i as f32 / 47.0));
-        }
+        let y = title(p.canvas, p.text, 0.0);
         let mut list = vec![
             ("Start", Do::Open(Page::Difficulty)),
             ("Time Trial", Do::Open(Page::Levels)),
@@ -90,9 +122,9 @@ pub fn difficulty(p: Sheet, runs: &Runs, levels: usize) {
     menu_backdrop(p, 0.35);
     p.in_the_middle(|p| {
         let mut y = p.words("Pick your suffering:", 0.0, Style::new(24.0, Colour::WHITE)) + 14.0;
-        for (label, hp) in [("Lil' Bean (10 HP)", EASY_HP), ("Serious Business (5 HP)", 5), ("Gamer (1 HP)", 1)] {
+        for (name, hp) in DIFFICULTIES {
             let a = Area::new((SCREEN.0 - 480.0) / 2.0, y, 480.0, BUTTON_HEIGHT);
-            p.button(a, label, Do::Start(hp));
+            p.button(a, &format!("{name} ({hp} HP)"), Do::Start(hp));
             if let Some(best) = runs.best(hp, levels) {
                 let style = Style::new(24.0, GOLD).outlined(2.0).even();
                 p.text.line(p.canvas, &format!("Best  {}", long_clock(best.ticks)), a.x + a.w + 28.0, y + 12.0, Align::Left, style);
@@ -229,7 +261,7 @@ pub fn pause_menu(p: Sheet, level: &Level, leave: &str, song: Option<&str>) {
     p.canvas.fill(Area::new(0.0, 0.0, SCREEN.0, SCREEN.1), SHADE.fade(0.6));
     p.in_the_middle(|p| {
         let y = p.words("Paused", 0.0, Style::new(48.0, Colour::WHITE)) + 6.0;
-        let title = carnival::title(level);
+        let title = carnival::title(level, "   ");
         let y = y + p.words(&title, y, Style::new(34.0, carnival::part(level).1).outlined(2.0)) + 24.0;
         let list = [
             ("Resume", Do::Resume),
@@ -361,7 +393,7 @@ pub fn complete(p: Sheet, run: &Finished, levels: &[Arc<Level>]) {
         line(name, "", 18.0, colour, 5.0);
         line(&long_clock(takes.iter().map(|t| t.ticks).sum()), "", 24.0, colour, 16.0);
         for t in takes {
-            line(&format!("{}  {}", carnival::label(&levels[t.level].id), levels[t.level].name), "", 14.0 * size, PALE, 1.0);
+            line(&carnival::title(&levels[t.level], "  "), "", 14.0 * size, PALE, 1.0);
             let tries = if t.tries > 1 { format!("{} tries", t.tries) } else { String::new() };
             line(&long_clock(t.split as u64), &tries, 21.0 * size, Colour::WHITE, 14.0 * size);
         }
@@ -378,4 +410,32 @@ pub fn complete(p: Sheet, run: &Finished, levels: &[Arc<Level>]) {
         list.push(("The Midnight Carnival", Do::Open(Page::Carnival)));
     }
     row(p, 976.0, if run.carnival { 380.0 } else { 300.0 }, 24.0, &list);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::gfx::{GLYPH, SOLID};
+
+    #[test]
+    fn the_splash_screen_is_only_boxes_and_letters() {
+        let (mut canvas, mut text) = (Canvas::default(), Type::default());
+        splash(&mut canvas, &mut text);
+        let count = |kind| canvas.quads.iter().filter(|q| q.kind == kind).count();
+        // The sky, the line of 48, and the unicorn. Then 17 letters and their outlines.
+        assert!(count(SOLID) > 49 + 50, "the unicorn is there");
+        assert_eq!(count(GLYPH), 34);
+        assert_eq!(count(SOLID) + count(GLYPH), canvas.quads.len());
+    }
+
+    #[test]
+    fn the_main_menu_opens_on_the_sky_of_the_splash_screen() {
+        assert_eq!(BIOMES[0].key, "pinelight");
+        let sky = decode("images/biomes/pinelight/sky.png").unwrap();
+        let shaded = |sky: u8, shade: f32| sky as f32 / 255.0 * 0.65 + shade * 0.35;
+        let top = [shaded(sky.rgba[0], SHADE.0), shaded(sky.rgba[1], SHADE.1), shaded(sky.rgba[2], SHADE.2)];
+        for (a, b) in top.into_iter().zip([MENU_SKY.0, MENU_SKY.1, MENU_SKY.2]) {
+            assert!((a - b).abs() < 1.5 / 255.0, "{top:?} is not {MENU_SKY:?}");
+        }
+    }
 }

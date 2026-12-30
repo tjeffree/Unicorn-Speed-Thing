@@ -25,8 +25,8 @@ use crate::engine::input::{Button as Pad, Happened, KeyCode, What};
 use crate::sim::level::{Level, Material};
 use crate::sim::mods::Mods;
 use crate::sim::tape::Tape;
-use crate::sim::V2;
-use std::collections::{BTreeMap, HashSet};
+use crate::sim::{MOST_HEARTS, V2};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -91,7 +91,8 @@ pub enum Picked {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Hand {
     Empty,
-    Paint { last: (i32, i32), tile: Tile },
+    /// `eased` is every tile of the stroke so far, if small ramps go with it.
+    Paint { last: (i32, i32), tile: Tile, eased: Option<BTreeSet<(i32, i32)>> },
     Rub { last: (i32, i32) },
     Sculpt { last: (i32, i32), line: BTreeMap<i32, i32> },
     Ramp { from: (i32, i32) },
@@ -146,6 +147,8 @@ pub enum Tap {
     Play,
     Tool(Tool),
     Across(i32),
+    /// Blocks as they are, or with small ramps to their steps.
+    Ramps,
     Undo,
     Redo,
     Tab(usize),
@@ -161,6 +164,8 @@ pub enum Tap {
     Type(Field),
     Biome(usize),
     Lush(i32),
+    /// How many everybody gets.
+    Hearts(i32),
     Grow(Edge, i32),
     CopyCode,
     Export,
@@ -245,6 +250,8 @@ pub struct Builder {
     /// The last land that was in hand, for ramps and boxes.
     pub(super) land: Material,
     pub(super) across: i32,
+    /// Whether steps in rock, wood and bedrock get small ramps as they are drawn.
+    pub(super) ramps: bool,
     /// Which way a new thing faces, if it has been turned in the hand.
     pub(super) turned: Option<Thing>,
     pub(super) hand: Hand,
@@ -305,6 +312,7 @@ impl Builder {
             parts: land,
             land: Material::Rock,
             across: 1,
+            ramps: false,
             turned: None,
             hand: Hand::Empty,
             picked: Picked::Nothing,
@@ -825,6 +833,16 @@ impl Builder {
         Tile::flat(if let Stuff::Ground(m) = self.part.stuff { m } else { self.land })
     }
 
+    /// Whether what is in hand is drawn in blocks that can have small ramps to their steps.
+    pub(super) fn in_blocks(&self) -> bool {
+        matches!(self.tool, Tool::Draw | Tool::Box) && matches!(self.part.stuff, Stuff::Ground(m) if edit::takes_ramps(m))
+    }
+
+    /// Whether they get them now. Shift draws without, as it does for hills.
+    fn eases(&self) -> bool {
+        self.ramps && self.in_blocks() && !self.shift()
+    }
+
     fn press(&mut self, rub: bool, desk: &mut Desk) {
         let (at, square) = (self.pointer(), self.square());
         let grabbing = |t: &Thing| (at.0 - t.x, at.1 - t.y);
@@ -908,7 +926,7 @@ impl Builder {
                 }
                 Stuff::Ground(_) => {
                     self.begin();
-                    self.hand = Hand::Paint { last: square, tile: self.tile() };
+                    self.hand = Hand::Paint { last: square, tile: self.tile(), eased: self.eases().then(BTreeSet::new) };
                     self.drag(desk);
                 }
                 Stuff::Thing(..) | Stuff::Prop(_) => self.put_down(desk),
@@ -953,16 +971,29 @@ impl Builder {
             Hand::Empty | Hand::Marquee { .. } => {}
             Hand::Pan => {}
             Hand::Map => self.go_by_map(),
-            Hand::Paint { last, tile } => {
+            Hand::Paint { last, tile, eased } => {
                 let mut any = None;
+                let long = eased.as_ref().map_or(0, BTreeSet::len);
                 for s in between(*last, square) {
                     let b = blot(s, self.across);
                     if self.plan.fill(b, *tile) {
                         self.pop(b, false);
                         any = Some(s.1);
                     }
+                    if let Some(drawn) = eased {
+                        drawn.extend(edit::squares(&self.plan, b));
+                    }
                 }
                 *last = square;
+                if let (Some(drawn), Some(base), Some(m)) = (eased, &self.before, tile.material())
+                    && drawn.len() > long
+                {
+                    // All of the stroke again, for its ramps move as it goes on.
+                    let plan = edit::ease(base, drawn, m);
+                    // Going over old ground may add no more than a ramp.
+                    any = any.or((plan != self.plan).then_some(square.1));
+                    self.plan = plan;
+                }
                 if let Some(row) = any {
                     self.note(desk.audio, row);
                     self.changed();
@@ -1112,12 +1143,21 @@ impl Builder {
         self.hand = hand;
     }
 
+    fn fill_box(&mut self, r: (i32, i32, i32, i32)) -> bool {
+        let tile = self.tile();
+        let Some(m) = tile.material().filter(|_| self.eases()) else { return self.plan.fill(r, tile) };
+        let plan = edit::ease(&self.plan, &edit::squares(&self.plan, r).collect(), m);
+        let changed = plan != self.plan;
+        self.plan = plan;
+        changed
+    }
+
     fn release(&mut self, desk: &mut Desk) {
         let square = self.square();
         match std::mem::replace(&mut self.hand, Hand::Empty) {
             Hand::Box { from, rub } => {
                 let r = span(from, square);
-                let done = if rub { edit::erase(&mut self.plan, r, false) } else { self.plan.fill(r, self.tile()) };
+                let done = if rub { edit::erase(&mut self.plan, r, false) } else { self.fill_box(r) };
                 if done {
                     self.pop(r, rub);
                     desk.audio.play(if rub { "sfx_rip" } else { "sfx_load" }, 0.05);
@@ -1212,6 +1252,7 @@ impl Builder {
                 let clip = edit::lift(p, r);
                 clip.mirrored().put(p, r.0, r.1);
             }),
+            _ if self.in_blocks() => self.swap_ramps(),
             _ if self.part.stuff == Stuff::Ramp => {
                 // For a ramp it is only yes or no.
                 self.turned = if self.turned.is_some() { None } else { Some(Thing::new(Kind::Bell, 0.0, 0.0)) };
@@ -1223,6 +1264,11 @@ impl Builder {
                 }
             }
         }
+    }
+
+    fn swap_ramps(&mut self) {
+        self.ramps = !self.ramps;
+        self.say(if self.ramps { "Steps get small ramps as you draw. Shift leaves them out." } else { "Plain blocks." });
     }
 
     fn throw_away(&mut self, audio: &mut Audio) {
@@ -1611,6 +1657,10 @@ impl Builder {
                 desk.audio.play_step("sfx_note", t as usize);
             }
             Tap::Across(by) => self.across = (self.across + by).clamp(1, 9),
+            Tap::Ramps => {
+                self.swap_ramps();
+                desk.audio.play_at("sfx_letgo", 1.1);
+            }
             Tap::Undo => self.step_back(false, desk.audio),
             Tap::Redo => self.step_back(true, desk.audio),
             Tap::Tab(t) => self.choose_tab(t),
@@ -1676,6 +1726,10 @@ impl Builder {
                 desk.audio.play_step("sfx_note", b % 8);
             }
             Tap::Lush(by) => self.step(|p| p.scatter.lush = (p.scatter.lush + by as f64 * 0.5).clamp(0.0, 3.0)),
+            Tap::Hearts(n) => {
+                self.step(|p| p.hearts = n.clamp(1, MOST_HEARTS));
+                desk.audio.play_step("sfx_note", self.plan.hearts as usize % 8);
+            }
             Tap::Grow(e, by) => {
                 self.step(|p| match e {
                     Edge::Left => p.grow(by, 0, 0, 0),
@@ -1770,6 +1824,31 @@ impl Builder {
                 let (x, y, ..) = self.plan.things[i].area();
                 self.look_at(x, y);
             }
+        }
+        if what == "ramps" {
+            // The same blocks twice, as they are and with ramps, on the ground and on a ledge.
+            (self.part, self.ramps) = (self.parts[1], true);
+            let (w, _) = self.plan.size();
+            let (x, y) = self.plan.spawn;
+            self.plan.fill((0, y, w, 5), Tile::ROCK);
+            for (k, m) in [Material::Rock, Material::Wood, Material::Bedrock].into_iter().enumerate() {
+                for (from, eased) in [(3, false), (19, true)] {
+                    let foot = y - 4 * k as i32;
+                    if k > 0 {
+                        self.plan.fill((x + from, foot, 14, 1), Tile::flat(m));
+                    }
+                    let blocks = [(3, 1, 1, 1), (7, 1, 5, 1), (9, 2, 3, 1)].map(|(dx, up, w, h)| (x + from + dx, foot - up, w, h));
+                    if eased {
+                        let drawn = blocks.iter().flat_map(|r| edit::squares(&self.plan, *r)).collect();
+                        self.plan = edit::ease(&self.plan, &drawn, m);
+                        continue;
+                    }
+                    for r in blocks {
+                        self.plan.fill(r, Tile::flat(m));
+                    }
+                }
+            }
+            self.changed();
         }
         if what == "whole" {
             let whole = self.whole();

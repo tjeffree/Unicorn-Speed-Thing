@@ -179,6 +179,155 @@ fn hills_make_their_own_slopes_and_grow_their_own_plants() {
     assert_ne!(scenery(&p), before, "shuffled");
 }
 
+/// Thorns to run through, which cost more than one heart.
+fn thorns(p: &mut Player) {
+    floor(p);
+    p.tap(K::PageDown);
+    p.tap(K::Digit1);
+    p.drag(&[(30, 18), (32, 18)], false);
+    assert!(p.plan().things.iter().any(|t| t.kind == Kind::Bramble && t.w == 3), "{:?}", p.plan().things);
+}
+
+#[test]
+fn whoever_makes_a_level_says_how_hard_it_is() {
+    let mut p = Player::drawing();
+    thorns(&mut p);
+    let hearts = |p: &Player| p.app.play().unwrap().sim.hp;
+    p.tap(K::Enter);
+    assert_eq!(hearts(&p), 5, "as it always was");
+    run_to_the_goal(&mut p);
+    p.tap(K::Escape);
+    assert!(p.b().cleared.is_some() && code::share(p.plan()).unwrap().starts_with("UST1"));
+
+    // Harder, and it has to be finished again. Undo brings that back.
+    p.press(Tap::Open(Sheet::About));
+    p.press(Tap::Hearts(1));
+    p.press(Tap::Close);
+    p.wait(1200);
+    assert_eq!((p.plan().hearts, p.b().cleared, code::share(p.plan()).is_err()), (1, None, true));
+    p.tap(K::Enter);
+    assert_eq!(hearts(&p), 1);
+    p.tap(K::Escape);
+    p.with_key(K::ControlLeft, K::KeyZ);
+    p.wait(100);
+    assert_eq!(p.plan().hearts, 5);
+    // One more than two, and the two ends of it.
+    p.press(Tap::Open(Sheet::About));
+    for n in [6, 5, 10, 9, 1, 2, 3] {
+        p.press(Tap::Hearts(n));
+        assert_eq!(p.plan().hearts, n);
+        let beyond = [0, 11].map(|n| p.b().place_of(Tap::Hearts(n)).is_some());
+        assert_eq!(beyond, [false, false], "there is no more than ten and no less than one");
+    }
+    p.press(Tap::Close);
+    p.tap(K::Enter);
+    assert_eq!(hearts(&p), 3);
+    run_to_the_goal(&mut p);
+    let left = hearts(&p);
+    assert!(left < 3, "the thorns hurt");
+    p.tap(K::Escape);
+
+    // Whoever it is sent to has as many, and it is as hard for them.
+    let code = code::share(p.plan()).expect("finished with three");
+    assert!(code.starts_with("UST3"), "older games have to say that it is too new for them: {code}");
+    let mut q = Player::with(Shelf::nowhere());
+    q.app.clipboard.set(&code);
+    q.app.open(Page::Workshop);
+    q.frame(16, &[]);
+    q.tap(K::ArrowRight);
+    q.tap(K::Enter);
+    assert!(q.app.library().levels[0].cleared.is_some(), "{:?}", q.app.workshop().said);
+    q.tap(K::Enter);
+    assert_eq!(hearts(&q), 3);
+    run_to_the_goal(&mut q);
+    assert_eq!(hearts(&q), left);
+}
+
+/// In the story the easiest difficulty is kinder in more than hearts. Here they are hearts and nothing else.
+#[test]
+fn ten_hearts_are_only_hearts() {
+    let mut p = Player::drawing();
+    floor(&mut p);
+    for hearts in [10, 9, 5] {
+        p.press(Tap::Open(Sheet::About));
+        p.press(Tap::Hearts(hearts));
+        p.press(Tap::Close);
+        p.tap(K::Enter);
+        let sim = &p.app.play().unwrap().sim;
+        assert_eq!((sim.hp, sim.player.mods.easy), (hearts, false));
+        p.tap(K::Escape);
+    }
+}
+
+/// The slopes in a row, by column.
+fn slopes(p: &Player, y: i32) -> Vec<(i32, Slope)> {
+    (0..p.plan().size().0).filter_map(|x| Some((x, p.plan().tile(x, y).slope()?))).collect()
+}
+
+#[test]
+fn blocks_get_small_ramps_once_they_are_asked_for() {
+    use Slope::{Down26A, Down26B, Down45, Up26A, Up26B};
+    let mut p = Player::drawing();
+    floor(&mut p);
+    p.click(30, 18);
+    assert!(slopes(&p, 18).is_empty(), "blocks are blocks at first");
+    p.tap(K::KeyR);
+    let before = p.plan().clone();
+    p.click(40, 18);
+    assert_eq!(slopes(&p, 18), [(38, Up26A), (39, Up26B), (41, Down26A), (42, Down26B)]);
+    p.click(41, 18);
+    p.click(42, 18);
+    assert_eq!(slopes(&p, 18), [(38, Up26A), (39, Up26B), (43, Down26A), (44, Down26B)], "they move along");
+    (0..3).for_each(|_| p.with_key(K::ControlLeft, K::KeyZ));
+    assert_eq!(*p.plan(), before, "a block and its ramps are one step");
+    // Back and forth in one stroke, and only where it ends up counts.
+    p.drag(&[(40, 18), (46, 18), (41, 17), (44, 17)], false);
+    assert_eq!(slopes(&p, 18), [(38, Up26A), (39, Up26B), (47, Down26A), (48, Down26B)]);
+    assert!(!slopes(&p, 17).is_empty() && (40..=46).all(|x| p.plan().tile(x, 18) == ROCK));
+    p.with_key(K::ControlLeft, K::KeyZ);
+    // A box as well, of whatever is in hand.
+    p.tap(K::Digit3);
+    p.press(Tap::Tool(Tool::Box));
+    p.drag(&[(50, 18), (53, 18)], false);
+    assert_eq!(slopes(&p, 18), [(48, Up26A), (49, Up26B), (54, Down26A), (55, Down26B)]);
+    assert_eq!(p.plan().tile(49, 18).material(), Some(Material::Wood));
+    // Shift leaves them out, and so does the button.
+    p.tap(K::KeyB);
+    p.frame(16, &[What::Key(K::ShiftLeft, true)]);
+    p.click(20, 18);
+    p.frame(16, &[What::Key(K::ShiftLeft, false)]);
+    p.press(Tap::Ramps);
+    p.click(25, 18);
+    assert_eq!(slopes(&p, 18).len(), 4);
+    // A controller turns them on with the same button that turns things. It is a tight fit here, so the ramp is steep, and
+    // the plain blocks beside it stay plain.
+    p.frame(16, &[What::Pad(Button::L3, true)]);
+    p.click(22, 18);
+    assert_eq!(slopes(&p, 18)[..2], [(23, Down45), (48, Up26A)]);
+    // Rainbow is drawn as it always was.
+    p.tap(K::Digit6);
+    p.click(60, 18);
+    assert_eq!(slopes(&p, 18).len(), 5);
+}
+
+/// They are the slopes there have always been, so any version of the game can read the code.
+#[test]
+fn small_ramps_are_run_over_and_passed_on() {
+    let mut p = Player::drawing();
+    floor(&mut p);
+    p.tap(K::KeyR);
+    p.drag(&[(30, 18), (45, 18)], false);
+    p.drag(&[(36, 17), (40, 17)], false);
+    p.tap(K::Enter);
+    run_to_the_goal(&mut p);
+    p.tap(K::Escape);
+    let plan = p.plan().clone();
+    let code = code::share(&plan).expect("nothing on the way is a wall");
+    assert!(code.starts_with("UST1"), "{code}");
+    let back = code::read(&code).unwrap();
+    assert_eq!((back.tiles(), back.id()), (plan.tiles(), plan.id()));
+}
+
 /// Bedrock is land like any other: once it is in hand hills and ramps are made of it, and it can be picked up again.
 #[test]
 fn bedrock_is_drawn_like_any_land() {
@@ -507,7 +656,8 @@ fn only_a_finished_level_can_be_shared() {
         p.frame(16, &[]);
         p.tap(K::ArrowDown);
         p.tap(K::Enter);
-        (0..2).for_each(|_| p.tap(K::ArrowRight));
+        // Right under Play.
+        p.tap(K::ArrowDown);
         p.tap(K::Enter);
         p.tap(K::Escape);
         p.app.clipboard.get().unwrap()
@@ -680,20 +830,27 @@ fn drawing_on_the_biggest_level_keeps_up() {
     p.tap(K::KeyT);
     p.wait(1500);
     p.tap(K::Digit2);
-    p.point((400.0, 300.0));
-    p.frame(8, &[What::Click(true)]);
-    let mut worst = Duration::ZERO;
-    let began = Instant::now();
-    for i in 0..60 {
-        let one = Instant::now();
-        p.frame(8, &[What::Mouse(400.0 + i as f32 * 14.0, 300.0 + (i % 9) as f32 * 20.0)]);
-        worst = worst.max(one.elapsed());
+    for ramps in [false, true] {
+        if ramps {
+            p.tap(K::KeyR);
+        }
+        // Not over the same ground again.
+        let top = if ramps { 540.0 } else { 300.0 };
+        p.point((400.0, top));
+        p.frame(8, &[What::Click(true)]);
+        let mut worst = Duration::ZERO;
+        let began = Instant::now();
+        for i in 0..60 {
+            let one = Instant::now();
+            p.frame(8, &[What::Mouse(400.0 + i as f32 * 14.0, top + (i % 9) as f32 * 20.0)]);
+            worst = worst.max(one.elapsed());
+        }
+        let each = began.elapsed() / 60;
+        p.frame(8, &[What::Click(false)]);
+        println!("a stroke on {} x {} takes {each:?} a frame, {worst:?} at worst. Ramps: {ramps}", MOST.0, MOST.1);
+        // Generous, for this is not a release build and the machine may be busy.
+        assert!(each < Duration::from_millis(250), "{each:?} a frame. Ramps: {ramps}");
     }
-    let each = began.elapsed() / 60;
-    p.frame(8, &[What::Click(false)]);
-    println!("a stroke on {} x {} takes {each:?} a frame, {worst:?} at worst", MOST.0, MOST.1);
-    // Generous, for this is not a release build and the machine may be busy.
-    assert!(each < Duration::from_millis(250), "{each:?} a frame");
 }
 
 /// A folder of saves, gone when the test is over.

@@ -115,6 +115,19 @@ pub struct Target {
     view: wgpu::TextureView,
 }
 
+/// Physical pixels per virtual pixel, in a window this big.
+pub fn scale_in(size: (u32, u32)) -> f32 {
+    (size.0 as f32 / SCREEN.0).min(size.1 as f32 / SCREEN.1)
+}
+
+/// Where the virtual screen sits in a window this big: x, y, width, height.
+pub fn area_in(size: (u32, u32)) -> (f32, f32, f32, f32) {
+    let s = scale_in(size);
+    // Whole pixels, or the last row is half covered and shows as a line.
+    let (w, h) = ((SCREEN.0 * s).floor().max(1.0), (SCREEN.1 * s).floor().max(1.0));
+    (((size.0 as f32 - w) * 0.5).floor(), ((size.1 as f32 - h) * 0.5).floor(), w, h)
+}
+
 fn present_mode(vsync: VSync, modes: &[wgpu::PresentMode]) -> wgpu::PresentMode {
     use wgpu::PresentMode as P;
     let wanted: &[P] = match vsync {
@@ -247,15 +260,12 @@ impl Renderer {
 
     /// Physical pixels per virtual pixel.
     pub fn scale(&self) -> f32 {
-        (self.size.0 as f32 / SCREEN.0).min(self.size.1 as f32 / SCREEN.1)
+        scale_in(self.size)
     }
 
     /// Where the virtual screen sits in the window: x, y, width, height.
     pub fn area(&self) -> (f32, f32, f32, f32) {
-        let s = self.scale();
-        // Whole pixels, or the last row is half covered and shows as a line.
-        let (w, h) = ((SCREEN.0 * s).floor().max(1.0), (SCREEN.1 * s).floor().max(1.0));
-        (((self.size.0 as f32 - w) * 0.5).floor(), ((self.size.1 as f32 - h) * 0.5).floor(), w, h)
+        area_in(self.size)
     }
 
     pub fn resize(&mut self, w: u32, h: u32) {

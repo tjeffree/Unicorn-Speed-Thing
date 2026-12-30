@@ -11,9 +11,8 @@
 
 use super::bot::{Bot, Style};
 use super::level::Level;
-use super::mods::Mods;
 use super::tape::Tape;
-use super::{Controls, Event, HEARTS, Outcome, PLAY_RATE, Sim, V2};
+use super::{Controls, Event, Outcome, PLAY_RATE, Sim, V2};
 use crate::chance;
 use std::sync::Arc;
 
@@ -164,7 +163,8 @@ impl Practice {
     }
 
     fn start(&self) -> Sim {
-        Sim::new(self.level.clone(), PLAY_RATE, HEARTS, Mods::default())
+        let (hearts, mods) = self.level.terms();
+        Sim::new(self.level.clone(), PLAY_RATE, hearts, mods)
     }
 
     fn on_its_own(&self) -> Played {

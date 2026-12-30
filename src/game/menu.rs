@@ -35,6 +35,9 @@ pub enum Ask<C> {
 pub struct Menu<C> {
     shown: Vec<(Area, C, bool)>,
     next: Vec<(Area, C, bool)>,
+    /// Small buttons on top of the others, for the mouse alone: keys have keys of their own for those. The ones that are
+    /// shown, and those drawn this frame.
+    spots: [Vec<(Area, C)>; 2],
     pub focus: usize,
     mouse: (f32, f32),
     stick: (f32, f32),
@@ -42,7 +45,7 @@ pub struct Menu<C> {
 
 impl<C: Copy> Default for Menu<C> {
     fn default() -> Self {
-        Self { shown: Vec::new(), next: Vec::new(), focus: 0, mouse: (-1.0, -1.0), stick: (0.0, 0.0) }
+        Self { shown: Vec::new(), next: Vec::new(), spots: Default::default(), focus: 0, mouse: (-1.0, -1.0), stick: (0.0, 0.0) }
     }
 }
 
@@ -51,6 +54,7 @@ impl<C: Copy> Menu<C> {
     pub fn turn_to(&mut self, focus: usize) {
         self.shown.clear();
         self.next.clear();
+        self.spots = Default::default();
         self.focus = focus;
     }
 
@@ -58,6 +62,8 @@ impl<C: Copy> Menu<C> {
     pub fn done(&mut self) {
         std::mem::swap(&mut self.shown, &mut self.next);
         self.next.clear();
+        self.spots.swap(0, 1);
+        self.spots[1].clear();
         self.focus = self.focus.min(self.shown.len().saturating_sub(1));
     }
 
@@ -76,10 +82,13 @@ impl<C: Copy> Menu<C> {
                 Move::Left => (-dx, dy),
                 Move::Right => (dx, dy),
             };
-            (ahead > 1.0).then_some(ahead + aside.abs() * 2.0)
+            // Sideways, whatever is in the same row comes before all that is not, however far along it is.
+            let row = a.y < from.y + from.h && from.y < a.y + a.h;
+            let astray = matches!(m, Move::Left | Move::Right) && !row;
+            (ahead > 1.0).then_some((astray, ahead + aside.abs() * 2.0))
         };
         let all = self.shown.iter().enumerate();
-        let best = all.filter_map(|(i, b)| Some((cost(&b.0)?, i))).min_by(|a, b| a.0.total_cmp(&b.0));
+        let best = all.filter_map(|(i, b)| Some((cost(&b.0)?, i))).min_by(|((a, x), _), ((b, y), _)| a.cmp(b).then(x.total_cmp(y)));
         if let Some((_, i)) = best {
             self.focus = i;
         }
@@ -134,11 +143,19 @@ impl<C: Copy> Menu<C> {
                 None
             }
             What::Click(true) => {
+                if let Some(spot) = self.spots[0].iter().find(|s| s.0.has(self.mouse.0, self.mouse.1)) {
+                    return Some(Ask::Do(spot.1));
+                }
                 self.focus = self.under_mouse()?;
                 self.chosen()
             }
             _ => None,
         }
+    }
+
+    /// Where the button that does this is, if there is one.
+    pub fn place_of(&self, is: impl Fn(&C) -> bool) -> Option<Area> {
+        self.shown.iter().find(|b| is(&b.1)).map(|b| b.0)
     }
 
     fn under_mouse(&self) -> Option<usize> {
@@ -168,6 +185,12 @@ impl<C: Copy> Pen<'_, C> {
             self.canvas.outline(a.grow(3.0), 8.0, 4.0, FOCUS);
         }
         chosen
+    }
+
+    /// A small button for the mouse alone, on top of one that is chosen. Returns whether the mouse is on it.
+    pub fn spot(&mut self, a: Area, command: C) -> bool {
+        self.menu.spots[1].push((a, command));
+        a.has(self.menu.mouse.0, self.menu.mouse.1)
     }
 
     pub fn button(&mut self, a: Area, label: &str, command: C) {
@@ -307,6 +330,20 @@ mod tests {
     }
 
     #[test]
+    fn sideways_stays_in_the_row() {
+        let mut m = Menu::default();
+        // Two wide buttons, and under them a tile that is nearer to the first than the second is.
+        for (i, (x, y, w)) in [(0.0, 0.0, 400.0), (420.0, 0.0, 400.0), (240.0, 60.0, 100.0)].into_iter().enumerate() {
+            m.next.push((Area::new(x, y, w, 50.0), i as u8, false));
+        }
+        m.done();
+        for (k, to) in [(KeyCode::ArrowRight, 1), (KeyCode::ArrowLeft, 0), (KeyCode::ArrowDown, 2), (KeyCode::ArrowRight, 1)] {
+            hear(&mut m, What::Key(k, true));
+            assert_eq!(m.focus, to, "{k:?}");
+        }
+    }
+
+    #[test]
     fn a_held_stick_moves_once() {
         let mut m = menu();
         hear(&mut m, What::Stick(0.0, 0.9));
@@ -325,6 +362,21 @@ mod tests {
         assert_eq!(hear(&mut m, What::Click(true)), Some(Ask::Do(3)));
         hear(&mut m, What::Mouse(900.0, 900.0));
         assert_eq!(hear(&mut m, What::Click(true)), None);
+    }
+
+    #[test]
+    fn a_spot_is_pressed_and_not_what_is_under_it() {
+        let mut m = menu();
+        m.spots[1].push((Area::new(220.0, 110.0, 20.0, 20.0), 9));
+        m.next = m.shown.clone();
+        m.done();
+        hear(&mut m, What::Mouse(230.0, 120.0));
+        assert_eq!((m.focus, hear(&mut m, What::Click(true))), (3, Some(Ask::Do(9))));
+        hear(&mut m, What::Mouse(280.0, 120.0));
+        assert_eq!(hear(&mut m, What::Click(true)), Some(Ask::Do(3)));
+        hear(&mut m, What::Mouse(230.0, 120.0));
+        m.turn_to(0);
+        assert_eq!(hear(&mut m, What::Click(true)), None, "it went with its page");
     }
 
     #[test]
