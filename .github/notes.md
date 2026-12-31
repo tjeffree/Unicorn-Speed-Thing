@@ -11,8 +11,8 @@ their own band, which plays live and follows how you are doing.
 *Song* in the settings shows what is playing, and changing it skips to the next one. *Music* sets how loud it is, here and in
 the levels.
 
-The download is about 5 MB bigger because of the recordings. Nothing else has changed: your times still count, and so do all
-the codes for levels and groups.
+The download is about 6 MB bigger, mostly because of the recordings. Nothing else has changed: your times still count, and so do
+all the codes for levels and groups.
 
 ## Installing
 
