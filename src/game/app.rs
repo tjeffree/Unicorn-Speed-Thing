@@ -10,6 +10,7 @@ use super::build::plan::{Plan, SEEDS};
 use super::build::tour::{self, Tour};
 use super::build::workshop::{self, Heard, Item, Naming, Own, Step, Workshop};
 use super::carnival;
+use super::nightsky;
 use super::crowd::Crowd;
 use super::gifts::{self, Giving, Told};
 use super::hud::{Hud, timing, verdict};
@@ -20,8 +21,7 @@ use super::photo::Photo;
 use super::play::{HALF_SCREEN, Play, Signal};
 use super::review::{self, Review};
 use super::save::{
-    Audience, CAPS, Done, Ghosts, Kept, Leg, Medal, Medals, Open, Records, Rival, Runs, Settings, Shelf, long_clock,
-};
+    Audience, CAPS, Done, Ghosts, Kept, Leg, Medal, Medals, Open, Records, Rival, Runs, Settings, Shelf, long_clock, Which};
 use super::story::Story;
 use super::trace::{Attempt, Take, Trace};
 use super::view::{Cues, Scenery, View};
@@ -32,6 +32,7 @@ use crate::engine::canvas::{Canvas, Colour};
 use crate::engine::clipboard::Clipboard;
 use crate::engine::gfx::{Camera, Quad, SCREEN, VSync};
 use crate::engine::input::{self, Act, Bindings, Hands, Happened, KeyCode, What};
+use crate::engine::records::MENU;
 use crate::engine::text::{Align, Style, Type};
 use crate::sim::bot;
 use crate::sim::level::Level;
@@ -61,6 +62,7 @@ pub enum Page {
     Difficulty,
     Levels,
     Carnival,
+    Sky,
     Settings,
     Controls,
     Level,
@@ -98,10 +100,10 @@ pub enum Do {
     Start(i32),
     /// Go back to the story run that was put aside.
     Continue,
-    /// Start the carnival's whole show.
-    Show,
-    /// Go back to the show that was put aside.
-    ShowAgain,
+    /// Start the carnival's whole show, or the whole sky.
+    Whole(Which),
+    /// Go back to one of those that was put aside.
+    Again(Which),
     Trial(usize),
     Choose(usize),
     /// On from a story screen.
@@ -136,12 +138,11 @@ struct Trying {
     beat: Option<u32>,
 }
 
-/// A run through every level of the story, every course of the carnival, or a group of the player's own levels.
+/// A run through every level of the story, of the carnival or of the night sky, or a group of the player's own levels.
 #[derive(Default)]
 struct Run {
     hp: i32,
-    /// Of the carnival, not the story.
-    show: bool,
+    which: Which,
     /// The group, if it is through one. Its levels are then what the places in here count.
     tour: Option<Tour>,
     /// Where in the list of levels it starts, and where it is over.
@@ -175,7 +176,7 @@ impl Run {
     fn put_aside(&self, runs: &mut Runs, open: Option<Open>) {
         match &self.tour {
             Some(tour) => tour.put_aside(runs, open),
-            None => *runs.aside(self.show) = open,
+            None => *runs.aside(self.which) = open,
         }
     }
 
@@ -237,9 +238,10 @@ pub struct App {
     /// Drawn in the corner when asked for.
     pub fps: String,
     art: Arc<Art>,
-    /// The story's levels and then the carnival's courses, and where those begin.
+    /// The story's levels, then the carnival's courses, then the stars of the sky, and where the last two begin.
     levels: Vec<Arc<Level>>,
     carnival: usize,
+    sky: usize,
     /// The level played last, to know a new one from another go.
     last_level: Option<usize>,
     medals: BTreeMap<String, Medals>,
@@ -284,20 +286,26 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(art: Arc<Art>, shelf: Shelf, audio: Audio, now: Instant) -> Result<Self, String> {
+    pub fn new(art: Arc<Art>, shelf: Shelf, mut audio: Audio, now: Instant) -> Result<Self, String> {
         let mut levels = super::levels()?;
         if levels.is_empty() {
             return Err("there are no levels".into());
         }
         let carnival = levels.len();
         levels.extend(super::courses()?);
+        let sky = levels.len();
+        levels.extend(super::stars()?);
         let mut medals = Medals::all(&assets::text("levels/times.json"))?;
         medals.append(&mut Medals::all(&assets::text("courses/times.json"))?);
+        if super::HAS_SKY {
+            medals.append(&mut Medals::all(&assets::text("sky/times.json"))?);
+        }
         if let Some(l) = levels.iter().find(|l| !medals.contains_key(&l.id)) {
             return Err(format!("times.json has no times for level {}", l.id));
         }
         let settings = shelf.settings();
         audio.set_volumes(settings.sfx, settings.music);
+        audio.set_music(Some(MENU));
         Ok(Self {
             canvas: Canvas::default(),
             text: Type::default(),
@@ -308,6 +316,7 @@ impl App {
             art,
             levels,
             carnival,
+            sky,
             medals,
             story: Story::parse(&assets::text("story.json"))?,
             records: shelf.records(),
@@ -414,12 +423,19 @@ impl App {
             self.outro = None;
         }
         self.giving = if page == Page::Story { self.gifts_to_give() } else { None };
-        let music = match &self.play {
-            Some(p) => Some(BIOMES[biome::of(p.level())].key),
-            None => (page == Page::Outro).then_some(FINALE),
-        };
-        self.audio.set_music(music);
+        self.audio.set_music(self.music());
         self.audio.set_tempo(1.0);
+    }
+
+    /// What should be playing: the band in a level, and recordings in the menus.
+    fn music(&self) -> Option<&'static str> {
+        match (&self.play, self.page) {
+            (Some(p), _) => Some(BIOMES[biome::of(p.level())].key),
+            (None, Page::Outro) => Some(FINALE),
+            // The story is told in quiet, and the builder has the music of what is being built.
+            (None, Page::Story | Page::Complete | Page::Builder) => None,
+            _ => Some(MENU),
+        }
     }
 
     fn enter_level(&mut self, index: usize, hp: i32, mods: Mods, now: Instant) {
@@ -450,9 +466,22 @@ impl App {
         self.open(Page::Level);
     }
 
+    /// Whether the level at this place in the list has been opened yet.
+    pub fn may_play(&self, i: usize) -> bool {
+        match i {
+            _ if i < self.carnival => true,
+            _ if i < self.sky => i < self.carnival + self.courses_open(),
+            _ => i < self.sky + self.stars_open(),
+        }
+    }
+
     /// Whether there is a level at this place in the list for somebody at the one before to go on to.
     fn may_go_to(&self, i: usize) -> bool {
-        if i <= self.carnival { i < self.carnival } else { i - self.carnival < self.courses_open() }
+        match i {
+            _ if i <= self.carnival => i < self.carnival,
+            _ if i <= self.sky => i < self.carnival + self.courses_open(),
+            _ => i < self.sky + self.stars_open(),
+        }
     }
 
     /// Finds out where your best run and the author's went. It takes a few hundredths of a second, so
@@ -917,41 +946,62 @@ impl App {
     }
 
     pub fn start_run(&mut self, hp: i32, now: Instant) {
-        self.begin(false, hp, now);
+        self.begin(Which::Story, hp, now);
     }
 
-    fn begin(&mut self, show: bool, hp: i32, now: Instant) {
-        let run = self.new_run(show, hp);
+    /// Starts the whole show, or the whole sky.
+    pub fn begin_whole(&mut self, which: Which, now: Instant) {
+        self.begin(which, TRIAL_HP, now);
+    }
+
+    fn begin(&mut self, which: Which, hp: i32, now: Instant) {
+        let run = self.new_run(which, hp);
         let first = run.next();
         self.run = Some(run);
         self.enter_level(first, hp, self.story.rules(hp, &[]), now);
     }
 
-    /// A run of the story or of the whole show, before its first level.
-    fn new_run(&self, show: bool, hp: i32) -> Run {
-        Run { hp, show, levels: if show { self.carnival..self.levels.len() } else { 0..self.carnival }, ..Run::default() }
+    /// A run of the story, of the whole show or of the whole sky, before its first level.
+    fn new_run(&self, which: Which, hp: i32) -> Run {
+        let levels = match which {
+            Which::Story => 0..self.carnival,
+            Which::Show => self.carnival..self.sky,
+            Which::Sky => self.sky..self.levels.len(),
+        };
+        Run { hp, which, levels, ..Run::default() }
     }
 
     /// The carnival opens once the story has been finished, one way or the other.
     pub fn carnival_is_open(&self) -> bool {
         let story = &self.levels[..self.carnival];
-        self.runs.done.iter().any(|d| d.splits.len() >= FULL_STORY) || story.iter().all(|l| self.records.best(&l.id).is_some())
+        let through = |d: &Done| d.splits.len() >= FULL_STORY && !d.splits[0].0.starts_with('s');
+        self.runs.done.iter().any(through) || story.iter().all(|l| self.records.best(&l.id).is_some())
+    }
+
+    /// The night sky opens once the carnival's finale has been finished, by itself or in a whole show.
+    pub fn sky_is_open(&self) -> bool {
+        let Some(finale) = self.levels[self.carnival..self.sky].last().filter(|_| self.sky < self.levels.len()) else { return false };
+        self.records.best(&finale.id).is_some() || self.runs.done.iter().any(|d| d.splits.last().is_some_and(|s| s.0 == finale.id))
+    }
+
+    fn stars_open(&self) -> usize {
+        nightsky::open(&self.levels[self.sky..], &self.records)
     }
 
     fn courses_open(&self) -> usize {
-        carnival::open(&self.levels[self.carnival..], &self.records)
+        carnival::open(&self.levels[self.carnival..self.sky], &self.records)
     }
 
     /// Goes back to a run that was put aside.
-    fn carry_on(&mut self, show: bool, now: Instant) {
-        let Some(open) = self.runs.aside(show).clone() else { return };
+    pub fn carry_on_with(&mut self, which: Which, now: Instant) {
+        let Some(open) = self.runs.aside(which).clone() else { return };
         let (levels, story) = (&self.levels, &self.story);
         let place = |id: &str| levels.iter().position(|l| l.id == id);
         let jobs: Vec<(usize, &Leg)> = open.legs.iter().filter_map(|l| Some((place(&l.level)?, l))).collect();
         let tape = revive(&jobs, levels, |i| (open.hp, story.rules(open.hp, &open.gifts[..given(levels, story, i).min(open.gifts.len())])));
         // The gift for the next level may have been taken already.
         let chosen = (open.gifts.len() > tape.last().map_or(0, |t| given(levels, story, t.level))).then(|| *open.gifts.last().unwrap_or(&0));
-        self.run = Some(Run { gifts: open.gifts, tape, chosen, ..self.new_run(show, open.hp) });
+        self.run = Some(Run { gifts: open.gifts, tape, chosen, ..self.new_run(which, open.hp) });
         self.move_on(now);
     }
 
@@ -1164,9 +1214,9 @@ impl App {
         match what {
             Do::Open(p) => self.open(p),
             Do::Start(hp) => self.start_run(hp, now),
-            Do::Continue => self.carry_on(false, now),
-            Do::Show => self.begin(true, TRIAL_HP, now),
-            Do::ShowAgain => self.carry_on(true, now),
+            Do::Continue => self.carry_on_with(Which::Story, now),
+            Do::Whole(which) => self.begin_whole(which, now),
+            Do::Again(which) => self.carry_on_with(which, now),
             Do::Trial(i) => self.start_trial(i, now),
             Do::Choose(i) => {
                 if let Some(run) = &mut self.run
@@ -1209,8 +1259,11 @@ impl App {
                 }
             }
             Do::Leave => {
-                let course = self.play.as_ref().is_some_and(|p| p.level().is_course());
-                let home = if course { Page::Carnival } else { self.run.as_ref().map_or(Page::Levels, Run::home) };
+                let home = match self.play.as_ref().map(|p| p.level()) {
+                    Some(l) if l.is_course() => Page::Carnival,
+                    Some(l) if l.is_star() => Page::Sky,
+                    _ => self.run.as_ref().map_or(Page::Levels, Run::home),
+                };
                 self.open(home);
             }
             Do::Next => {
@@ -1241,8 +1294,17 @@ impl App {
 
     /// Goes to a page by name, with something plausible on it. For taking pictures.
     pub fn show(&mut self, page: &str, now: Instant) -> Result<(), String> {
+        // As somebody sees it who has finished everything: main-full, sky-full.
+        if let Some(page) = page.strip_suffix("-full") {
+            for (i, l) in self.levels.clone().iter().enumerate() {
+                let m = &self.medals[&l.id];
+                self.records.submit(&l.id, m.time(Medal::ALL[i * 5 % 4]));
+            }
+            return self.show(page, now);
+        }
         match page {
             "" => {}
+            _ if page.starts_with("sky") && !super::HAS_SKY => return Err("the night sky is not in this build".into()),
             "main" => self.open(Page::Main),
             "difficulty" => self.open(Page::Difficulty),
             "levels" => {
@@ -1253,11 +1315,17 @@ impl App {
                 self.open(Page::Levels);
             }
             "carnival" => {
-                for (i, l) in self.levels[self.carnival..].iter().enumerate().take(7) {
+                for (i, l) in self.levels[self.carnival..self.sky].iter().enumerate().take(7) {
                     let m = &self.medals[&l.id];
                     self.records.submit(&l.id, [m.time(Medal::Silver), m.time(Medal::Gold), m.time(Medal::Author)][i % 3]);
                 }
                 self.open(Page::Carnival);
+            }
+            "sky" => {
+                for (i, l) in self.levels[self.sky..].iter().enumerate().take(18).filter(|l| l.0 % 7 != 3) {
+                    self.records.submit(&l.id, self.medals[&l.id].time(Medal::ALL[i * 5 % 4]));
+                }
+                self.open(Page::Sky);
             }
             "workshop" | "workshop-card" => {
                 self.read_library();
@@ -1297,7 +1365,7 @@ impl App {
                     let t = self.medals[&self.levels[i].id].time(Medal::Gold);
                     Take { level: i, split: t, ticks: t as u64, tries: 1, ..Take::default() }
                 };
-                self.run = Some(Run { gifts, tape: (0..next).map(take).collect(), ..self.new_run(false, TRIAL_HP) });
+                self.run = Some(Run { gifts, tape: (0..next).map(take).collect(), ..self.new_run(Which::Story, TRIAL_HP) });
                 self.open(Page::Story);
                 match &rest[digits.len()..] {
                     "a" => self.act(Do::Choose(0), now),
@@ -1305,10 +1373,10 @@ impl App {
                     _ => {}
                 }
             }
-            "outro" | "complete" | "show-outro" | "show-complete" => {
-                let show = page.starts_with("show");
-                let run = self.new_run(show, TRIAL_HP);
-                let gifts = if show { vec![] } else { vec![0, 1, 1, 0, 1, 0, 1] };
+            "outro" | "complete" | "show-outro" | "show-complete" | "sky-outro" | "sky-complete" => {
+                let which = if page.starts_with("show") { Which::Show } else if page.starts_with("sky") { Which::Sky } else { Which::Story };
+                let run = self.new_run(which, TRIAL_HP);
+                let gifts = if which == Which::Story { vec![0, 1, 1, 0, 1, 0, 1] } else { vec![] };
                 self.run = Some(Run { gifts, tape: rehearse(&self.levels, run.levels.clone()), ..run });
                 if page.ends_with("outro") { self.watch() } else { self.open(Page::Complete) }
             }
@@ -1440,7 +1508,7 @@ impl App {
             }
             Page::Remix => self.open(Page::Workshop),
             Page::Complete => self.open(self.run.as_ref().map_or(Page::Main, Run::home)),
-            Page::Difficulty | Page::Levels | Page::Carnival | Page::Settings => self.open(Page::Main),
+            Page::Difficulty | Page::Levels | Page::Carnival | Page::Sky | Page::Settings => self.open(Page::Main),
             Page::Main | Page::Story | Page::Outro | Page::Builder => {}
         }
     }
@@ -1664,6 +1732,7 @@ impl App {
         }
         // Neither is worth asking every frame of a level.
         let carnival_open = matches!(self.page, Page::Main | Page::Complete | Page::Remix) && self.carnival_is_open();
+        let sky_open = carnival_open && self.sky_is_open();
         let more = self.results.is_some() && self.play.as_ref().is_some_and(|p| self.may_go_to(p.index + 1));
         self.workshop.on_pad = self.hands.on_pad;
         if self.page == Page::Builder
@@ -1687,14 +1756,18 @@ impl App {
                     let level = &self.levels[at.min(self.carnival - 1)];
                     format!("{}  {},  {}", level.id, level.name, long_clock(o.legs.iter().map(|l| l.ticks).sum()))
                 });
-                pages::main_menu(&mut pen, open.as_deref(), carnival_open);
+                pages::main_menu(&mut pen, open.as_deref(), carnival_open, sky_open);
             }
             Page::Difficulty => pages::difficulty(&mut pen, &self.runs, self.carnival),
             Page::Levels => pages::level_list(&mut pen, &self.levels[..self.carnival], &self.medals, &self.records),
             Page::Carnival => {
-                let courses = &self.levels[self.carnival..];
+                let courses = &self.levels[self.carnival..self.sky];
                 let bill = carnival::Bill { courses, first: self.carnival, medals: &self.medals, records: &self.records, runs: &self.runs };
                 carnival::page(&mut pen, &bill);
+            }
+            Page::Sky => {
+                let stars = &self.levels[self.sky..];
+                nightsky::page(&mut pen, &nightsky::Chart { stars, first: self.sky, medals: &self.medals, records: &self.records, runs: &self.runs });
             }
             Page::Settings => pages::settings(&mut pen, &self.settings, self.audio.song()),
             Page::Controls => pages::controls(&mut pen, &self.settings, self.waiting_for),
@@ -1724,8 +1797,8 @@ impl App {
             Page::Workshop => workshop::page(&mut pen, &mut self.workshop, &self.library, &self.records, &self.runs),
             Page::Remix => {
                 // Nothing is given away that has not been opened yet.
-                let courses = if carnival_open { self.levels.len() } else { self.carnival };
-                workshop::remix(&mut pen, &self.levels[..courses]);
+                let all = if sky_open { self.levels.len() } else if carnival_open { self.sky } else { self.carnival };
+                workshop::remix(&mut pen, &self.levels[..all]);
             }
             Page::Outro | Page::Builder => {}
             Page::Complete => {
@@ -1735,7 +1808,7 @@ impl App {
                     tour::over(&mut pen, tour, &run.tape, run.best.as_ref());
                 } else if let Some(run) = &self.run {
                     let gifts = gifts(&self.story, run);
-                    let done = Finished { takes: &run.tape, ticks: run.ticks(), hp: run.hp, show: run.show, gifts, best: run.best.as_ref(), carnival: carnival_open };
+                    let done = Finished { takes: &run.tape, ticks: run.ticks(), hp: run.hp, which: run.which, gifts, best: run.best.as_ref(), carnival: carnival_open, sky: sky_open };
                     pages::complete(&mut pen, &done, &self.levels);
                 }
             }
@@ -1869,6 +1942,26 @@ fn author(level: &Arc<Level>) -> Trace {
 mod tests {
     use super::*;
     use crate::sim::Controls;
+
+    #[test]
+    fn menus_have_recordings_and_levels_have_the_band() {
+        let now = Instant::now();
+        let mut app = App::new(Arc::new(Art::load()), Shelf::nowhere(), Audio::silent(), now).unwrap();
+        assert_eq!(app.music(), Some(MENU), "the title screen, before anything is opened");
+        for page in [Page::Levels, Page::Settings, Page::Workshop, Page::Main] {
+            app.open(page);
+            assert_eq!(app.music(), Some(MENU), "{page:?}");
+        }
+        app.open(Page::Story);
+        assert_eq!(app.music(), None);
+        app.enter_level(0, TRIAL_HP, Mods::default(), now);
+        assert_eq!(app.music(), Some("pinelight"));
+        // The settings of a level that is only paused keep its music.
+        app.open(Page::Settings);
+        assert_eq!(app.music(), Some("pinelight"));
+        app.open(Page::Levels);
+        assert_eq!(app.music(), Some(MENU));
+    }
 
     /// Somebody else's program may put anything in a group.
     #[test]

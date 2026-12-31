@@ -1,4 +1,4 @@
-//! A band that plays the songs in `assets/songs`, live. Nothing is recorded: what comes next is
+//! A band that plays the songs in `assets/songs`, live. Nothing it plays is recorded: what comes next is
 //! decided a few beats before it is heard, so no two playings are the same and the music can follow
 //! the game.
 //!
@@ -7,6 +7,7 @@
 //! few seconds of quiet and then a different one; and the longer somebody is stuck in one place, the
 //! less the band asks to be listened to.
 
+use super::records::{self, Records};
 use super::song::{Chord, Note, Run, Song, WAYS, Way, songbook, vary};
 use super::synth::{Place, Player, Synth, drum};
 use std::sync::Arc;
@@ -235,6 +236,11 @@ impl Band {
     /// The song being played: its place in the songbook.
     pub fn playing(&self) -> Option<(usize, usize)> {
         self.show.as_ref().filter(|_| self.wanted.is_some()).map(|s| (s.set, s.index))
+    }
+
+    /// Whether nothing of the band is to be heard any more, nor wanted.
+    pub fn is_done(&self) -> bool {
+        self.wanted.is_none() && (self.show.is_none() || self.volume == 0.0)
     }
 
     /// How many notes are sounding.
@@ -732,6 +738,9 @@ pub struct Stage {
     pub spent: SyncSender<Lot>,
 }
 
+/// Set in `Leader::playing` when it is a recording that plays.
+const RECORDED: usize = 1 << 31;
+
 /// What the game has to talk to the band with.
 pub struct Leader {
     asks: Sender<Ask>,
@@ -746,6 +755,9 @@ impl Leader {
     /// The name of the song being played.
     pub fn title(&self) -> Option<&'static str> {
         let at = self.playing.load(Ordering::Relaxed).checked_sub(1)?;
+        if at & RECORDED != 0 {
+            return records::title(at & !RECORDED);
+        }
         Some(&songbook().get(at >> 8)?.songs.get(at & 255)?.name)
     }
 }
@@ -762,11 +774,24 @@ pub fn set_up(rate: f32, seed: u64) -> (Leader, Stage) {
         .name("band".into())
         .spawn(move || {
             let mut band = Band::new(rate, seed);
+            let mut records = Records::new(rate);
             // Ends when the sound does.
             while let Ok(mut lot) = empty.recv() {
-                asked.try_iter().for_each(|a| band.ask(a));
-                band.play(&mut lot);
-                sign.store(band.playing().map_or(0, |(set, song)| (set << 8 | song) + 1), Ordering::Relaxed);
+                for a in asked.try_iter() {
+                    records.ask(&a);
+                    band.ask(a);
+                }
+                // One goes before the other comes: they are hardly ever in the same key.
+                if records.going() {
+                    lot.sound.fill([0.0; 2]);
+                } else {
+                    band.play(&mut lot);
+                }
+                if band.is_done() || records.going() {
+                    records.play(&mut lot);
+                }
+                let what = band.playing().map(|(set, song)| set << 8 | song).or(records.playing().map(|i| RECORDED | i));
+                sign.store(what.map_or(0, |w| w + 1), Ordering::Relaxed);
                 if send.send(lot).is_err() {
                     break;
                 }

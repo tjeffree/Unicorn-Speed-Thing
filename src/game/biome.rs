@@ -1,4 +1,4 @@
-//! The seven biomes and the two places of the carnival: names, colours, weather, and which plants grow where.
+//! The seven biomes, the two places of the carnival and the three of the night sky: names, colours, weather, and which plants grow where.
 
 use crate::chance;
 use crate::engine::art::Art;
@@ -45,10 +45,21 @@ const BRAMBLES: &[&str] = &["shared/bramble_0", "shared/bramble_1", "shared/bram
 const KNIVES: &[&str] = &["shared/knives_0", "shared/knives_1"];
 const SPIKES: &[&str] = &["shared/spikes_0", "shared/spikes_1"];
 
-/// The first so many belong to the story, and the rest to the carnival.
+/// The first so many belong to the story, the next two to the carnival, and the rest to the night sky.
 pub const STORY: usize = 7;
+pub const SKY: usize = 9;
 
-pub static BIOMES: [Biome; 9] = [
+/// Those that a level can be made in. The night sky's are at the end, and are only there if it is.
+pub fn on_offer() -> &'static [Biome] {
+    if super::HAS_SKY { &BIOMES } else { &BIOMES[..SKY] }
+}
+
+/// Specks of star dust, hanging in the air.
+const fn dust(colour: Colour) -> Air {
+    Air { picture: "shared/dot", amount: 54, life: 9.0, dir: (0.35, -0.2), spread: 120.0, speed: (3.0, 16.0), scale: (1.0, 2.0), colour }
+}
+
+pub static BIOMES: [Biome; 12] = [
     Biome {
         key: "pinelight",
         name: "Pinelight",
@@ -343,6 +354,64 @@ pub static BIOMES: [Biome; 9] = [
         ],
         blocks: [&["star_podium", "hat_box", "bass_drum"], &["lion_crate"]],
     },
+    Biome {
+        key: "planets",
+        name: "The Planets",
+        accent: Colour::hex(0xFF9F78),
+        eyes: Colour::hex(0x8FB8B4),
+        thorns: SPIKES,
+        air: dust(Colour(1.0, 0.92, 0.78, 0.6)),
+        ground: &[
+            ("tuft_a", 9.0, 0),
+            ("tuft_b", 8.0, 0),
+            ("sprout", 3.0, 0),
+            ("rock_a", 3.0, 0),
+            ("rock_b", 2.0, 1),
+            ("flag", 0.8, 0),
+            ("probe", 1.0, 1),
+            ("dish", 1.0, 1),
+        ],
+        trees: &[("ring_tree_a", 5.0, 1), ("ring_tree_b", 5.0, 1), ("telescope", 1.6, 1), ("rocket", 1.2, 1)],
+        blocks: [&["meteor"], &["alien_crate"]],
+    },
+    Biome {
+        key: "aurora",
+        name: "The Aurora",
+        accent: Colour::hex(0x6FE0AE),
+        eyes: Colour::hex(0x86A8D8),
+        thorns: SPIKES,
+        air: dust(Colour(0.78, 1.0, 0.92, 0.6)),
+        ground: &[
+            ("tuft_a", 9.0, 0),
+            ("tuft_b", 8.0, 0),
+            ("bells_a", 4.0, 0),
+            ("bells_b", 3.0, 0),
+            ("rock_a", 3.0, 0),
+            ("rock_b", 2.0, 1),
+            ("lost_kite", 0.8, 0),
+        ],
+        trees: &[("pine_a", 5.0, 1), ("pine_b", 5.0, 1), ("menhir", 2.0, 1)],
+        blocks: [&["runestone", "owl_stone"], &["star_logs"]],
+    },
+    Biome {
+        key: "nebula",
+        name: "The Nebula",
+        accent: Colour::hex(0xE69AD8),
+        eyes: Colour::hex(0xB48AC4),
+        thorns: SPIKES,
+        air: dust(Colour(1.0, 0.86, 0.96, 0.6)),
+        ground: &[
+            ("tuft_a", 9.0, 0),
+            ("tuft_b", 8.0, 0),
+            ("flower_a", 4.0, 0),
+            ("rock_a", 3.0, 0),
+            ("rock_b", 2.0, 1),
+            ("fallen_star", 1.0, 0),
+            ("jar", 0.8, 0),
+        ],
+        trees: &[("star_tree_a", 5.0, 1), ("star_tree_b", 5.0, 1), ("star_lamp", 2.0, 0)],
+        blocks: [&["star_block", "star_geode"], &["star_crate"]],
+    },
 ];
 
 /// The biome a level belongs to, by its place in [`BIOMES`].
@@ -470,6 +539,9 @@ impl Busy {
         }
         for p in &level.props {
             busy.block(p.x as i32, p.y, 2);
+        }
+        for k in &level.kickers {
+            busy.block(k.x, k.y + k.h, 1);
         }
         // Nothing may be taken for a cannon, or hide one.
         for c in &level.cannons {

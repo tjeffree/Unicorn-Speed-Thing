@@ -155,7 +155,18 @@ impl Ghosts {
     }
 }
 
-/// A finished run of the story, or of the carnival's whole show.
+/// What of the game's own a run is through.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Which {
+    #[default]
+    Story,
+    /// The carnival's whole show.
+    Show,
+    /// The whole night sky.
+    Sky,
+}
+
+/// A finished run of the story, of the carnival's whole show, or of the whole sky.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Done {
     pub hp: i32,
@@ -199,6 +210,8 @@ pub struct Runs {
     pub open: Option<Open>,
     /// The same for the carnival's whole show.
     pub show: Option<Open>,
+    /// And for the night sky.
+    pub sky: Option<Open>,
     pub done: Vec<Done>,
     /// Runs through groups of the player's own levels, and the best through each. They are no business of the story's, so
     /// they are not among the others.
@@ -208,8 +221,12 @@ pub struct Runs {
 
 impl Runs {
     /// The place for a run that is put aside.
-    pub fn aside(&mut self, show: bool) -> &mut Option<Open> {
-        if show { &mut self.show } else { &mut self.open }
+    pub fn aside(&mut self, which: Which) -> &mut Option<Open> {
+        match which {
+            Which::Story => &mut self.open,
+            Which::Show => &mut self.show,
+            Which::Sky => &mut self.sky,
+        }
     }
 
     /// The quickest finished run of this many levels with this much health.

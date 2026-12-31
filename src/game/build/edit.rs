@@ -177,7 +177,7 @@ pub fn ease(base: &Plan, drawn: &BTreeSet<(i32, i32)>, material: Material) -> Pl
     for (&(x, y, rises), &m) in &steps {
         let up = if rises { 1 } else { -1 };
         // The horn does not stick to rubber, and what runs into it is to be thrown back.
-        if y < 1 || !p.is_floor(x + up, y) || p.tile(x + up, y).material() == Some(Material::Rubber) {
+        if y < 1 || !p.is_floor(x + up, y) || matches!(p.tile(x + up, y).material(), Some(Material::Rubber | Material::Cloud)) {
             continue;
         }
         let long = (0..4).take_while(|k| room(x - up * k, y)).count() as i32;
@@ -375,6 +375,10 @@ fn turned(t: &Thing) -> Thing {
         }
         Kind::Cannon => t.n = (180.0 - t.n).rem_euclid(360.0),
         Kind::Prop => t.gold = !t.gold,
+        Kind::Kicker => t.way = if t.way == LEFT { RIGHT } else { LEFT },
+        Kind::Dark if t.way != super::plan::UP => t.way = if t.way == LEFT { RIGHT } else { LEFT },
+        // Its area is in the right place, and now its first end is at the other side of that.
+        Kind::Wire => (t.x, t.n) = (t.x + t.n, -t.n),
         _ => {}
     }
     t
@@ -393,6 +397,10 @@ pub fn turn(t: &mut Thing, back: bool) {
         Kind::Swing => t.gold = !t.gold,
         Kind::Paper => (t.w, t.h) = (t.h, t.w),
         Kind::Prop => t.gold = !t.gold,
+        Kind::Kicker | Kind::Wink => t.way = step(t.way, 2),
+        Kind::Dark => t.way = step(t.way, 3),
+        // End for end, which matters to a gold one.
+        Kind::Wire => (t.x, t.y, t.n, t.m) = (t.x + t.n, t.y + t.m, -t.n, -t.m),
         Kind::Anemone => t.n = (t.n + if back { -20.0 } else { 20.0 }).rem_euclid(170.0),
         _ => {}
     }

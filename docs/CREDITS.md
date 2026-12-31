@@ -10,6 +10,9 @@ by the project's owner.
 **Rajdhani,** used where the system has no Segoe UI: SIL Open Font License, in
 `assets/fonts/OFL-Rajdhani.txt`.
 
+**Music in the menus:** made with [ACE-Step 1.5](https://github.com/ace-step/ACE-Step-1.5), a music model under the MIT
+licence.
+
 **Collision and sliding** in `src/sim/collide.rs` and `src/sim/body.rs` follow the Godot Engine's 2D
 physics, used under this licence:
 

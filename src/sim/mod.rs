@@ -112,6 +112,12 @@ pub enum Event {
     /// Into a cannon, and out of it: which way, and where the marker was if it has a bar.
     Load(V2),
     Fire { at: V2, angle: f64, marker: Option<f64> },
+    /// Thrown by a kicker, to the left or to the right.
+    Kicked { at: V2, left: bool },
+    /// Touched a firefly.
+    Firefly(V2),
+    /// Caught by the dark.
+    Swallowed,
     /// Through paper, or thrown back by it with a rip: its number.
     Tear(usize),
     Rip(usize),
@@ -191,7 +197,11 @@ impl Sim {
                 }
                 None => p.hold = Hold::Free,
             },
-            Hold::Free | Hold::Ceiling | Hold::Wall => {}
+            Hold::Wire(s) => match gadgets.wires.iter_mut().find(|w| (w.from, w.to) == (s.from, s.to)) {
+                Some(w) => w.waiting = false,
+                None => p.hold = Hold::Free,
+            },
+            Hold::Free | Hold::Ceiling | Hold::Wall | Hold::Ground => {}
         }
         // These are numbers of gadgets and solids that may be others now.
         p.body.touched.retain(|h| matches!(h.collider, Collider::Tile(..)));
@@ -223,7 +233,11 @@ impl Sim {
         let space = Space { level: &self.level, solids: &self.solids };
         self.player.step(&space, c, &mut self.events);
         self.hp -= self.player.damage;
-        self.gadgets.collect(&mut self.player, c, &mut self.events);
+        self.gadgets.collect(&mut self.solids, &mut self.player, c, &mut self.events);
+        if self.gadgets.swallows(&self.player.rect()) {
+            self.hp = 0;
+            self.events.push(Event::Swallowed);
+        }
 
         if self.hp <= 0 || self.player.body.pos.y > self.level.kill_y() {
             self.outcome = Outcome::Died;
@@ -231,7 +245,7 @@ impl Sim {
             if self.goal.overlaps(&self.player.rect()) {
                 self.outcome = Outcome::Finished;
             }
-        } else if let Some(when) = finish::touch(&self.player, before, &self.goal) {
+        } else if let Some(when) = finish::touch(&self.player, before, &self.goal).filter(|_| self.gadgets.lit()) {
             (self.outcome, self.touched) = (Outcome::Finished, when);
         }
     }

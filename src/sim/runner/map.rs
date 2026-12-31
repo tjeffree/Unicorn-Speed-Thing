@@ -6,7 +6,7 @@
 
 use crate::sim::body::BODY;
 use crate::sim::level::{Blow, Level, Material, Slope, TILE};
-use crate::sim::player::{FALL_GRAVITY, GOLD_SHOT, GRAVITY, Hold, SHOT, pointing};
+use crate::sim::player::{FALL_GRAVITY, GOLD_SHOT, GRAVITY, Hold, SHOT, pointing, GOLD_WIRE, KICKER};
 use crate::sim::{Sim, V2};
 use std::sync::Arc;
 
@@ -96,6 +96,18 @@ struct Ground {
     above: Vec<u8>,
     /// Where cannons shoot to: the tile, the cannon's, and the time it takes.
     shots: Vec<(u32, u32, u32)>,
+}
+
+/// The level with the blocks of this time of day as rock, and without the others.
+fn as_it_stands(level: &Level, stand: Stand) -> std::borrow::Cow<'_, Level> {
+    if level.winks.is_empty() {
+        return std::borrow::Cow::Borrowed(level);
+    }
+    let mut l = level.clone();
+    for w in level.winks.iter().filter(|w| w.night == (stand >> 7 == 1)) {
+        l.crumbles.extend((w.y..w.y + w.h).map(|y| (w.x, y, w.w)));
+    }
+    std::borrow::Cow::Owned(l)
 }
 
 impl Ground {
@@ -202,6 +214,9 @@ impl Ground {
                 if level.cell(x, y).is_some_and(|c| c.material == Material::Rubber) && level.cell(x, y - 1).is_none() {
                     g.lift(x, y - 1, 2);
                 }
+                if level.cell(x, y).is_some_and(|c| c.material == Material::Cloud) && level.cell(x, y - 1).is_none() {
+                    g.lift(x, y - 1, 3);
+                }
             }
         }
         // From a lantern it is a long way both ways, and a cannon shoots the way it points.
@@ -218,6 +233,26 @@ impl Ground {
                 // From the end of a swing, 75 degrees up.
                 let from = at + V2::new(side * 0.966, 0.259) * (s.rope * TILE).min(192.0);
                 g.flight(from, V2::new(side * 813.0, -813.0), |i, _| arcs.push(i));
+            }
+        }
+        for k in &level.kickers {
+            let way = if k.left { -1.0 } else { 1.0 };
+            for y in k.y..k.y + k.h {
+                g.flight(V2::new(k.x as f64 + 0.5, y as f64 + 0.5) * TILE, V2::new(KICKER.x * way, KICKER.y), |i, _| arcs.push(i));
+            }
+        }
+        for w in &level.wires {
+            // Along it, where the body hangs, and off either end. A gold one goes only one way.
+            let (from, to) = (V2::new(w.from.0, w.from.1), V2::new(w.to.0, w.to.1));
+            let n = ((to - from).length() * 2.0).ceil().max(1.0) as i32;
+            for i in 0..=n {
+                let at = from.lerp(to, i as f64 / n as f64);
+                arcs.extend((0..2).filter_map(|down| g.at((at.x + 0.5) as i32, (at.y + 0.5) as i32 + down)));
+            }
+            let along = (to - from).normalize();
+            for (end, way) in [(to, along), (from, -along)].into_iter().take(if w.gold { 1 } else { 2 }) {
+                let fast = if w.gold { GOLD_WIRE } else { 900.0 };
+                g.flight((end + V2::new(0.5, 1.4)) * TILE, way * fast, |i, _| arcs.push(i));
             }
         }
         let mut shots = Vec::new();
@@ -453,11 +488,38 @@ impl Ground {
     }
 }
 
+/// How things stand in a level where they can change for good: which fireflies have been found, a bit for each, and
+/// whether it is night. Everywhere else this is nought.
+pub type Stand = u8;
+
+pub fn stand(sim: &Sim) -> Stand {
+    let g = &sim.gadgets;
+    let found = g.fireflies.iter().enumerate().fold(0, |all, (i, f)| all | (f.got.is_some() as u8) << i);
+    found | (g.night as u8) << 7
+}
+
+/// How many seconds a firefly that is still to be found is worth, more than any way between two of them takes. So finding
+/// one always counts as getting somewhere.
+const FIREFLY: f64 = 40.0;
+
 impl Map {
     pub fn new(level: &Level) -> Self {
+        Self::of(level, 0)
+    }
+
+    /// The map for when things stand like this. While there are fireflies to find they are what it leads to, the nearest
+    /// first, and the goal only after that.
+    pub fn of(level: &Level, stand: Stand) -> Self {
+        let level = &as_it_stands(level, stand);
         let ground = Ground::new(level, false);
         let (gx, gy) = level.goal;
-        let goal: Vec<_> = [(0, 1), (0, 2), (1, 1), (1, 2)].iter().filter_map(|(x, y)| Some((ground.at(gx + x, gy - y)?, 0))).collect();
+        let left: Vec<_> = level.fireflies.iter().enumerate().filter(|(i, _)| stand >> i & 1 == 0).map(|(_, f)| f).collect();
+        let goal: Vec<_> = if left.is_empty() {
+            [(0, 1), (0, 2), (1, 1), (1, 2)].iter().filter_map(|(x, y)| Some((ground.at(gx + x, gy - y)?, 0))).collect()
+        } else {
+            let after = (left.len() as f64 * FIREFLY / STEP) as u32;
+            left.iter().filter_map(|(x, y)| Some((ground.at(x.round() as i32, y.round() as i32)?, after))).collect()
+        };
         // Any touch of a bell will do.
         let beside = level.bells.iter().flat_map(|(x, y)| [(-1, 0), (1, 0), (0, -1), (0, 1), (0, 2)].map(|(dx, dy)| ground.at(x + dx, y + dy)));
         let bells: Vec<_> = beside.flatten().filter(|i| ground.kind[*i] & SHUT == 0).collect();

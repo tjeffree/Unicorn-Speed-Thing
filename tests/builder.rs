@@ -11,6 +11,7 @@ use unicorn::engine::input::{Button, Happened, KeyCode as K, What};
 use unicorn::game::app::{App, Page};
 use unicorn::game::build::builder::{Builder, Edge, Sheet, Tap, Tool};
 use unicorn::game::build::code;
+use unicorn::game::build::parts::SCENERY;
 use unicorn::game::build::plan::{Kind, LEAST, MOST, Plan, Tile};
 use unicorn::game::save::Shelf;
 use unicorn::sim::Outcome;
@@ -406,7 +407,7 @@ fn things_are_put_down_moved_changed_and_thrown_away() {
 fn signs_can_be_written_on() {
     let mut p = Player::drawing();
     p.see_all();
-    p.press(Tap::Tab(4));
+    p.press(Tap::Tab(SCENERY));
     p.press(Tap::Part(0));
     p.click(9, 18);
     p.click(9, 18);

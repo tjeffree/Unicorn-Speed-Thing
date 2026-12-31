@@ -7,7 +7,7 @@ use super::hud::gift_colour;
 use super::menu::{BUTTON_HEIGHT, PALE, Pen};
 use super::tail::hue;
 use super::review::Review;
-use super::save::{Audience, Done, Medal, Medals, Records, Rival, Runs, Settings, clock, long_clock};
+use super::save::{Audience, Done, Medal, Medals, Records, Rival, Runs, Settings, clock, long_clock, Which};
 use super::story::{DIFFICULTIES, EASY_HP};
 use super::trace::Take;
 use super::view::{GOLD, backdrop};
@@ -93,7 +93,7 @@ pub fn splash(canvas: &mut Canvas, text: &mut Type) {
 }
 
 /// `open` says where an unfinished run has got to, if there is one.
-pub fn main_menu(p: Sheet, open: Option<&str>, carnival: bool) {
+pub fn main_menu(p: Sheet, open: Option<&str>, carnival: bool, sky: bool) {
     menu_backdrop(p, 0.35);
     p.in_the_middle(|p| {
         let y = title(p.canvas, p.text, 0.0);
@@ -106,6 +106,9 @@ pub fn main_menu(p: Sheet, open: Option<&str>, carnival: bool) {
         ];
         if carnival {
             list.insert(2, ("The Midnight Carnival", Do::Open(Page::Carnival)));
+        }
+        if sky {
+            list.insert(3, ("The Night Sky", Do::Open(Page::Sky)));
         }
         if open.is_some() {
             list.insert(0, ("Continue", Do::Continue));
@@ -352,25 +355,35 @@ pub struct Finished<'a> {
     pub takes: &'a [Take],
     pub ticks: u64,
     pub hp: i32,
-    /// Of the carnival, not the story.
-    pub show: bool,
+    pub which: Which,
     pub gifts: Vec<(usize, &'a str)>,
     /// The best run before this one.
     pub best: Option<&'a Done>,
-    /// Whether the carnival is open.
+    /// Whether the carnival is open, and the night sky.
     pub carnival: bool,
+    pub sky: bool,
 }
 
 pub fn complete(p: Sheet, run: &Finished, levels: &[Arc<Level>]) {
-    let show = run.show;
     backdrop_of(p, BIOMES[run.takes.first().map_or(0, |t| biome::of(&levels[t.level]))].key, 0.72);
-    p.words(if show { "The show is over" } else { "Run complete" }, 18.0, Style::new(46.0, Colour::WHITE));
+    let over = match run.which {
+        Which::Story => "Run complete",
+        Which::Show => "The show is over",
+        Which::Sky => "Every star is lit",
+    };
+    p.words(over, 18.0, Style::new(46.0, Colour::WHITE));
     p.words(&format!("Final time  {}", long_clock(run.ticks)), 80.0, Style::new(38.0, Colour::WHITE).even());
-    let kind = if show { "show".into() } else if run.hp == 1 { "with 1 heart".into() } else { format!("with {} hearts", run.hp) };
+    let kind = match run.which {
+        Which::Show => "show".into(),
+        Which::Sky => "sky".into(),
+        Which::Story if run.hp == 1 => "with 1 heart".into(),
+        Which::Story => format!("with {} hearts", run.hp),
+    };
     let (words, colour) = match run.best {
         Some(b) if b.ticks <= run.ticks => (format!("Best {kind}  {}", long_clock(b.ticks)), PALE),
         Some(b) => (format!("New best {kind}, by {}", long_clock(b.ticks - run.ticks)), GOLD),
-        None if show => ("Your first full show!".into(), GOLD),
+        None if run.which == Which::Show => ("Your first full show!".into(), GOLD),
+        None if run.which == Which::Sky => ("Your first time through the whole sky!".into(), GOLD),
         None => (format!("First finish {kind}!"), GOLD),
     };
     p.words(&words, 134.0, Style::new(22.0, colour).even());
@@ -379,7 +392,11 @@ pub fn complete(p: Sheet, run: &Finished, levels: &[Arc<Level>]) {
     let part = |t: &Take| carnival::part(&levels[t.level]);
     let columns: Vec<&[Take]> = run.takes.chunk_by(|a, b| part(a).0 == part(b).0).collect();
     // There are fewer to an act than to a biome, so they can be bigger.
-    let (wide, top, size) = if show { (308.0, 280.0, 1.25) } else { (266.0, 190.0, 1.0) };
+    let (wide, top, size) = match run.which {
+        Which::Story => (266.0, 190.0, 1.0),
+        Which::Show => (308.0, 280.0, 1.25),
+        Which::Sky => (211.0, 300.0, 0.94),
+    };
     let left = (SCREEN.0 - columns.len() as f32 * wide) / 2.0 + 14.0;
     for (i, takes) in columns.into_iter().enumerate() {
         let (name, colour) = part(&takes[0]);
@@ -390,7 +407,7 @@ pub fn complete(p: Sheet, run: &Finished, levels: &[Arc<Level>]) {
             p.text.line(p.canvas, after, x + wide + 12.0, y + size * 0.25, Align::Left, Style::new(13.0, PALE));
             y += p.text.line_height(Face::Title, size) + gap;
         };
-        line(name, "", 18.0, colour, 5.0);
+        line(name, "", if run.which == Which::Sky { 16.0 } else { 18.0 }, colour, 5.0);
         line(&long_clock(takes.iter().map(|t| t.ticks).sum()), "", 24.0, colour, 16.0);
         for t in takes {
             line(&carnival::title(&levels[t.level], "  "), "", 14.0 * size, PALE, 1.0);
@@ -406,7 +423,9 @@ pub fn complete(p: Sheet, run: &Finished, levels: &[Arc<Level>]) {
         list.push(("Watch again", Do::Watch));
     }
     // Where to go from here.
-    if run.carnival {
+    if run.sky {
+        list.push(("The Night Sky", Do::Open(Page::Sky)));
+    } else if run.carnival {
         list.push(("The Midnight Carnival", Do::Open(Page::Carnival)));
     }
     row(p, 976.0, if run.carnival { 380.0 } else { 300.0 }, 24.0, &list);

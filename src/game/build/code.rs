@@ -26,15 +26,21 @@
 //!
 //! The letter G is not for a version of this. It begins the code of a group of levels, which [`super::parcel`] reads.
 //!
-//! There are three versions so far. The second is only for levels with bedrock in them, which the first knows nothing of. It
+//! There are four versions so far. The second is only for levels with bedrock in them, which the first knows nothing of. It
 //! has the same layout and the same lessons, and one question more: for each tile that has to be spelt out, whether it is
 //! bedrock ([`new_tile`]). All other levels go on being written in the first, so their codes are what they always were,
 //! and games from before there was bedrock can read them.
 //!
 //! The third is only for levels with another number of hearts than the usual. That is one letter more, between the rules
 //! and the level, and the rest is as in the second.
+//!
+//! The fourth is only for levels with something in them from the night sky: cloud, or any of the kinds of things after the
+//! first [`FIRST_KINDS`]. It always has the letter for the hearts, asks whether a tile is cloud where it asks about
+//! bedrock, and goes on to the new kinds after the old ones. A game without the night sky ([`HAS_SKY`]) takes no level
+//! with anything from it, so until that is released the fourth version may still change.
 
-use super::super::biome::BIOMES;
+use super::super::HAS_SKY;
+use super::super::biome::{BIOMES, SKY};
 use super::plan::{BY_LONG, Finish, Kind, LEAST, MATERIALS, MOST, MOST_THINGS, NAME_LONG, Plan, SIGN_LONG, SLOPES, Thing, Tile};
 use crate::sim::level::{Material, Slope};
 use crate::sim::{FIRST_RULES, HEARTS, MOST_HEARTS, RULES};
@@ -47,10 +53,13 @@ pub(super) const MARK: &str = "UST";
 const VERSION: u8 = 1;
 const WITH_BEDROCK: u8 = 2;
 const WITH_HEARTS: u8 = 3;
+const WITH_SKY: u8 = 4;
 /// This in its place says that it is a group: the letter G. No version of a level may ever have this number.
 pub(super) const GROUP: u8 = 16;
 /// How many of [`MATERIALS`] there were in the first version.
 const FIRST_MATERIALS: usize = 5;
+/// And how many kinds of things in the first three.
+const FIRST_KINDS: usize = 18;
 pub(super) const LETTERS: &[u8; 62] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 pub(super) const RADIX: u64 = LETTERS.len() as u64;
 /// There is one letter for the rules. By the time that is not enough, there should be a new version of all this.
@@ -66,6 +75,7 @@ const MOST_CHANGES: usize = 100_000;
 
 pub(super) const DAMAGED: &str = "That code is damaged. Was all of it copied?";
 pub(super) const NEWER: &str = "That code is from a newer version of the game.";
+const NEWER_LEVEL: &str = "That level is from a newer version of the game.";
 const NOTHING: &str = "There is no level code in that.";
 const UNPROVEN: &str = "Whoever made that level has not finished it.";
 
@@ -143,9 +153,10 @@ enum Ask {
     Edges,
     Tail,
     Bedrock,
+    Cloud,
 }
 
-const ASKS: usize = Ask::Bedrock as usize + 1;
+const ASKS: usize = Ask::Cloud as usize + 1;
 const PARTS: usize = 8;
 /// Most contexts to a question.
 const INPUTS: usize = 6;
@@ -214,8 +225,9 @@ struct Coder {
     at: usize,
     /// Whether what was read cannot have been written.
     bad: bool,
-    /// Whether there may be bedrock: see [`WITH_BEDROCK`].
+    /// Whether there may be bedrock: see [`WITH_BEDROCK`]. And whether there may be anything from the sky: see [`WITH_SKY`].
     bedrock: bool,
+    sky: bool,
 }
 
 /// The range is between these, which leaves room for chances of 1 in 65,536.
@@ -226,7 +238,7 @@ const AHEAD: usize = 10;
 
 impl Coder {
     fn writer(model: Model) -> Self {
-        Self { model, writes: true, letters: Vec::new(), low: 0, range: TOP, at: 0, bad: false, bedrock: false }
+        Self { model, writes: true, letters: Vec::new(), low: 0, range: TOP, at: 0, bad: false, bedrock: false, sky: false }
     }
 
     fn reader(model: Model, letters: Vec<u8>) -> Self {
@@ -435,6 +447,8 @@ fn new_tile(c: &mut Coder, real: Tile, left: Option<Tile>, up: Option<Tile>, dow
     let m = MATERIALS.iter().position(|m| real.material() == Some(*m)).unwrap_or(0);
     let m = if c.bedrock && c.flag(Ask::Bedrock, about(left), about(up), real.material() == Some(Material::Bedrock)) {
         Material::Bedrock
+    } else if c.sky && c.flag(Ask::Cloud, about(left), about(up), real.material() == Some(Material::Cloud)) {
+        Material::Cloud
     } else {
         MATERIALS[c.which(Ask::Material, about(left) * 10 + about(up), FIRST_MATERIALS, m.min(FIRST_MATERIALS - 1))]
     };
@@ -589,6 +603,11 @@ fn form(kind: Kind, biome: usize) -> Form {
         Kind::Arrow => Form { way: true, ..stands },
         Kind::Prop => Form { between: (true, false), gold: true, words: Some((PICTURE + biome as u8, 24)), ..stands },
         Kind::Eye => Form { n: Some((100, 10)), ..floats },
+        Kind::Kicker => Form { tall: true, way: true, ..tile },
+        Kind::Wire => Form { gold: true, n: Some((1000, 50)), m: Some((300, 50)), ..floats },
+        Kind::Wink => Form { long: true, tall: true, way: true, ..tile },
+        Kind::Firefly => floats,
+        Kind::Dark => Form { way: true, n: Some((500, 50)), ..tile },
     }
 }
 
@@ -624,7 +643,8 @@ fn part(c: &mut Coder, what: i64, v: i32) -> i32 {
 fn things(c: &mut Coder, p: &Plan, out: &mut Plan) {
     let (w, h) = out.size();
     let mut from = p.things.iter().peekable();
-    for (k, kind) in Kind::ALL.into_iter().enumerate() {
+    let kinds = if c.sky { Kind::ALL.len() } else { FIRST_KINDS };
+    for (k, kind) in Kind::ALL.into_iter().enumerate().take(kinds) {
         let f = form(kind, out.biome);
         let k = k as i64;
         let mut last: Option<Thing> = None;
@@ -1028,19 +1048,26 @@ pub fn share(plan: &Plan) -> Result<String, String> {
     Ok(to_code(plan))
 }
 
+/// Whether there is anything in it that the first three versions know nothing of.
+fn uses_sky(p: &Plan) -> bool {
+    p.tiles().iter().any(|t| t.material() == Some(Material::Cloud)) || p.things.iter().any(|t| Kind::ALL[FIRST_KINDS..].contains(&t.kind))
+}
+
 /// Any level as a code.
 pub(super) fn to_code(plan: &Plan) -> String {
     let mut p = plan.clone();
     p.tidy();
     p.finish = p.finish.filter(|f| f.tape.presses() <= MOST_CHANGES);
     let bedrock = p.tiles().iter().any(|t| t.material() == Some(Material::Bedrock));
-    let hearts = (p.hearts != HEARTS).then_some(p.hearts as u8);
-    let version = match (hearts, bedrock) {
-        (Some(_), _) => WITH_HEARTS,
-        (None, true) => WITH_BEDROCK,
-        (None, false) => VERSION,
+    let sky = uses_sky(&p);
+    let hearts = (sky || p.hearts != HEARTS).then_some(p.hearts as u8);
+    let version = match (sky, hearts, bedrock) {
+        (true, ..) => WITH_SKY,
+        (_, Some(_), _) => WITH_HEARTS,
+        (_, None, true) => WITH_BEDROCK,
+        (_, None, false) => VERSION,
     };
-    let mut c = Coder { bedrock: version != VERSION, ..Coder::writer(taught()) };
+    let mut c = Coder { bedrock: version != VERSION, sky, ..Coder::writer(taught()) };
     // A writer has nothing to complain about.
     let _ = level(&mut c, &p);
     let body: Vec<u8> = std::iter::once(p.rules as u8).chain(hearts).chain(c.finish()).collect();
@@ -1082,8 +1109,14 @@ pub(super) fn find(text: &str) -> Result<(u8, Vec<u8>), String> {
 
 /// The level in a code, wherever that is in what was pasted. Whether anybody finished it is for [`read`] to see.
 pub(super) fn from_code(text: &str) -> Result<Plan, String> {
+    decode(text, HAS_SKY)
+}
+
+/// The same, by a game with the night sky or without it.
+fn decode(text: &str, sky: bool) -> Result<Plan, String> {
     let (version, body) = find(text)?;
-    if !(VERSION..=WITH_HEARTS).contains(&version) {
+    let newest = if sky { WITH_SKY } else { WITH_HEARTS };
+    if !(VERSION..=newest).contains(&version) {
         return Err(NEWER.into());
     }
     let (rules, body) = body.split_first().ok_or(DAMAGED)?;
@@ -1095,14 +1128,17 @@ pub(super) fn from_code(text: &str) -> Result<Plan, String> {
         return Err(DAMAGED.into());
     }
     let (hearts, body) = match body.split_first() {
-        Some((h, rest)) if version == WITH_HEARTS => (*h as i32, rest),
+        Some((h, rest)) if version >= WITH_HEARTS => (*h as i32, rest),
         _ => (HEARTS, body),
     };
     if !(1..=MOST_HEARTS).contains(&hearts) {
         return Err(DAMAGED.into());
     }
-    let mut c = Coder { bedrock: version != VERSION, ..Coder::reader(taught(), body.to_vec()) };
+    let mut c = Coder { bedrock: version != VERSION, sky: version == WITH_SKY, ..Coder::reader(taught(), body.to_vec()) };
     let mut p = level(&mut c, &Plan::blank(0, 0))?;
+    if !sky && p.biome >= SKY {
+        return Err(NEWER.into());
+    }
     (p.rules, p.hearts) = (rules, hearts);
     p.tidy();
     let on = p.id();
@@ -1131,6 +1167,11 @@ pub(super) fn proven(p: &Plan) -> Result<(), String> {
 
 /// The level in the text of a `.lvl` file, whoever wrote it. Nothing in it may take for ever or need a lot of room.
 pub fn from_file(text: &str) -> Result<Plan, String> {
+    in_file(text, HAS_SKY)
+}
+
+/// The same, by a game with the night sky or without it.
+fn in_file(text: &str, sky: bool) -> Result<Plan, String> {
     // Some editors put a mark in front that nobody sees.
     let text = text.trim_start_matches('\u{feff}');
     let too_big = || Err("That level is too big.".to_string());
@@ -1145,7 +1186,7 @@ pub fn from_file(text: &str) -> Result<Plan, String> {
         work += match words.first().copied().unwrap_or("") {
             "size" if n(1, 0) > MOST.0 as i64 || n(2, 0) > MOST.1 as i64 => return too_big(),
             "size" => n(1, 0) * n(2, 0),
-            "rock" | "wood" | "pool" | "rainbow" | "rubber" | "bedrock" | "cut" => n(3, 0) * n(4, 0),
+            "rock" | "wood" | "pool" | "rainbow" | "rubber" | "bedrock" | "cloud" | "cut" | "day" | "night" => n(3, 0) * n(4, 0),
             "up26" | "down26" | "up45" | "down45" => n(3, 0) * (1 + n(5, MOST.1 as i64)),
             _ => 100,
         };
@@ -1153,10 +1194,11 @@ pub fn from_file(text: &str) -> Result<Plan, String> {
             return too_big();
         }
     }
-    Plan::from_text(text).map_err(|e| {
+    let plan = Plan::from_text(text).map_err(|e| {
         log::warn!("{e}");
-        "That level cannot be read.".into()
-    })
+        "That level cannot be read."
+    })?;
+    if !sky && (uses_sky(&plan) || plan.biome >= SKY) { Err(NEWER_LEVEL.into()) } else { Ok(plan) }
 }
 
 #[cfg(test)]
@@ -1189,11 +1231,11 @@ mod tests {
     fn there_and_back(p: &Plan) -> String {
         let code = to_code(p);
         assert!(code.starts_with(MARK) && code.bytes().all(|b| b.is_ascii_alphanumeric()));
-        let mut back = from_code(&code).unwrap_or_else(|e| panic!("{}: {e}", p.name));
+        let mut back = decode(&code, true).unwrap_or_else(|e| panic!("{}: {e}", p.name));
         assert_eq!(back, tidy(p), "{}", p.name);
         assert_eq!(back.id(), p.id());
         back.finish = None;
-        assert_eq!(from_code(&to_code(&back)), Ok(back));
+        assert_eq!(decode(&to_code(&back), true), Ok(back));
         code
     }
 
@@ -1318,7 +1360,12 @@ mod tests {
                 let words = if kind == Kind::Prop { format!("thing_{}", i % 5) } else { format!("Sign\n{i}") };
                 p.things.push(Thing { w: 1 + i % 4, h: 1 + i % 3, n: of(nature.n), m: of(nature.m), gold: i % 2 == 0, way: i as u8 % 3, words, ..Thing::new(kind, x, y) });
             }
-            assert!(tidy(&p).things.len() > 20, "{kind:?}");
+            let least = match kind {
+                Kind::Dark => 1,
+                Kind::Firefly => 7,
+                _ => 21,
+            };
+            assert!(tidy(&p).things.len() >= least, "{kind:?}");
             there_and_back(&p);
         }
         assert!(BIOMES.len() <= 16, "a code has room for sixteen");
@@ -1378,8 +1425,8 @@ mod tests {
             format!("USTabcdefgh is broken, but\n{code}"),
             format!("\u{1f984}UST\u{1f984}{code}\u{1f984}"),
         ] {
-            assert_eq!(from_code(&text).as_ref(), Ok(&tidy(&p)), "{text}");
-            assert_eq!(from_code(&text).as_ref(), Ok(&tidy(&p)), "{text}");
+            assert_eq!(decode(&text, true).as_ref(), Ok(&tidy(&p)), "{text}");
+            assert_eq!(decode(&text, true).as_ref(), Ok(&tidy(&p)), "{text}");
         }
         for text in ["", " ", "hello", "UST", "JUST", "UST UST UST", "\u{1f984}"] {
             assert_eq!(from_code(text), Err(NOTHING.into()), "{text}");
@@ -1412,7 +1459,7 @@ mod tests {
         // A checksum that is right says that somebody meant it.
         let (version, body) = find(&code).unwrap();
         assert_eq!(spell(version, &body), code);
-        assert_eq!(from_code(&spell(WITH_HEARTS + 1, &body)), Err(NEWER.into()));
+        assert_eq!(from_code(&spell(WITH_SKY + 1, &body)), Err(NEWER.into()));
         assert_eq!(from_code(&spell(61, &[1, 2, 3])), Err(NEWER.into()));
     }
 
@@ -1440,11 +1487,11 @@ mod tests {
                     body.extend(std::iter::repeat_n(l, d.roll(3000)));
                 }
             }
-            let Ok(p) = from_code(&spell([VERSION, WITH_BEDROCK, WITH_HEARTS][d.roll(3)], &body)) else { return 0 };
+            let Ok(p) = decode(&spell([VERSION, WITH_BEDROCK, WITH_HEARTS, WITH_SKY][d.roll(4)], &body), true) else { return 0 };
             let (w, h) = p.size();
             assert!((LEAST.0..=MOST.0).contains(&w) && (LEAST.1..=MOST.1).contains(&h) && p.things.len() <= MOST_THINGS);
             assert!(p == tidy(&p) && p.to_level().is_ok());
-            assert_eq!(from_code(&to_code(&p)), Ok(p));
+            assert_eq!(decode(&to_code(&p), true), Ok(p));
             1
         });
         println!("{} of {} were levels, in {:?}", read.iter().sum::<i32>(), read.len(), start.elapsed());
@@ -1469,6 +1516,75 @@ mod tests {
         p.finish = claim(&p, p.finish.as_ref().map(|f| (*f.tape).clone()));
         assert_eq!(from_code(GOLDEN_HEARTS).as_ref(), Ok(&tidy(&p)), "it is now {}", to_code(&p));
         assert_eq!(to_code(&p), GOLDEN_HEARTS);
+    }
+
+    /// Whatever is from the sky comes through, and nothing else has a code of the fourth version.
+    #[test]
+    fn only_levels_with_something_from_the_sky_have_codes_of_the_fourth_version() {
+        let bare = || {
+            let mut p = golden();
+            p.finish = None;
+            p
+        };
+        assert_eq!(find(&to_code(&bare())).unwrap().0, VERSION);
+        let mut all = bare();
+        for (i, kind) in Kind::ALL.into_iter().enumerate().skip(FIRST_KINDS) {
+            let mut p = bare();
+            for k in 0..3 {
+                let t = Thing { way: k as u8 % 2, gold: k == 1, h: 1 + k, ..Thing::new(kind, 8.0 + 3.0 * k as f64 + i as f64, 4.0 + k as f64) };
+                p.things.push(t.clone());
+                all.things.push(t);
+            }
+            assert_eq!(find(&there_and_back(&p)).unwrap().0, WITH_SKY, "{kind:?}");
+        }
+        let mut p = bare();
+        p.fill((34, 6, 5, 2), Tile::flat(Material::Cloud));
+        p.set(39, 6, Tile::new(Material::Cloud, Some(Slope::Down45)));
+        assert_eq!(find(&there_and_back(&p)).unwrap().0, WITH_SKY);
+        all.fill((34, 6, 5, 2), Tile::flat(Material::Cloud));
+        all.fill((44, 11, 2, 1), Tile::flat(Material::Bedrock));
+        for hearts in [HEARTS, 1, 10] {
+            all.hearts = hearts;
+            assert_eq!(find(&there_and_back(&all)).unwrap().0, WITH_SKY);
+        }
+        // And every level that is up there.
+        for l in crate::game::stars().unwrap() {
+            let mut p = Plan::from_level(&l);
+            p.finish = None;
+            let code = there_and_back(&p);
+            assert!(code.len() < 1500, "{} takes {} letters", l.id, code.len());
+        }
+    }
+
+    /// Codes and files alike. Everything else is read as it always was.
+    #[test]
+    fn a_game_without_the_sky_takes_nothing_from_it() {
+        let refused = |p: &Plan, what: &str| {
+            assert_eq!(decode(&to_code(p), false), Err(NEWER.into()), "{what}");
+            assert_eq!(in_file(&p.to_text(), false), Err(NEWER_LEVEL.into()), "{what}");
+            assert!(decode(&to_code(p), true).is_ok() && in_file(&p.to_text(), true).is_ok(), "{what}");
+        };
+        for kind in Kind::ALL.into_iter().skip(FIRST_KINDS) {
+            let mut p = golden();
+            p.things.push(Thing::new(kind, 9.0, 6.0));
+            refused(&p, kind.nature().name);
+        }
+        let mut p = golden();
+        p.fill((34, 6, 5, 2), Tile::flat(Material::Cloud));
+        refused(&p, "cloud");
+        for (b, biome) in BIOMES.iter().enumerate() {
+            let mut p = golden();
+            p.biome = b;
+            if b >= SKY {
+                refused(&p, biome.name);
+                continue;
+            }
+            for code in [to_code(&p), GOLDEN.into(), GOLDEN_BEDROCK.into(), GOLDEN_HEARTS.into()] {
+                assert_eq!(decode(&code, false), decode(&code, true));
+                assert!(decode(&code, false).is_ok(), "{}", biome.name);
+            }
+            assert!(in_file(&p.to_text(), false).is_ok(), "{}", biome.name);
+        }
     }
 
     /// Hearts cost a letter or two, and only the levels that have another number of them.
@@ -1541,7 +1657,7 @@ mod tests {
             p.set(20 + i, 17 - i, Tile::new(Material::Rock, Some(Slope::Up45)));
             p.fill((20 + i, 18 - i, 1, i), Tile::flat(Material::Rainbow));
         });
-        for (i, kind) in Kind::ALL.into_iter().enumerate() {
+        for (i, kind) in Kind::ALL.into_iter().enumerate().take(FIRST_KINDS) {
             p.things.push(Thing { gold: i % 2 == 0, way: i as u8 % 3, ..Thing::new(kind, 5.0 + i as f64 * 2.0, 12.0) });
             p.things.push(Thing { w: 2, words: "tuft_a".into(), way: RIGHT, ..Thing::new(kind, 6.25 + i as f64, 18.0) });
         }
@@ -1560,7 +1676,7 @@ mod tests {
 
     #[test]
     fn files_are_read_as_well_but_not_at_any_price() {
-        let p = wild(11);
+        let p = golden();
         assert_eq!(read(&format!("\u{feff}{}", p.to_text().replace('\n', "\r\n"))).as_ref(), Ok(&Plan::from_text(&p.to_text()).unwrap()));
         let start = std::time::Instant::now();
         let head = "size 500 200\nspawn 5 5\ngoal 9 9\n";
@@ -1581,6 +1697,6 @@ mod tests {
         }
         assert!(start.elapsed().as_secs() < 20, "somebody can keep us busy for {:?}", start.elapsed());
         let messy = Plan::from_text(&wild(12).to_text()).unwrap();
-        assert_eq!(from_file(&messy.to_text()), Ok(messy));
+        assert_eq!(in_file(&messy.to_text(), true), Ok(messy));
     }
 }

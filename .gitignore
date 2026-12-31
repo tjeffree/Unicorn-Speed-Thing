@@ -2,11 +2,12 @@
 /target
 *.pdb
 
-# Made while working: recordings from the band tool, pictures from --shot, logs
+# Made while working: recordings from the band tool, pictures from --shot, logs, music from tools/gen_track.py
 /*.wav
 /*.png
 /*.mp4
 *.log
+/tracks/
 __pycache__/
 
 # Editors, assistants and operating systems

@@ -11,7 +11,9 @@ use super::mods::{Ability, Mods, Stat};
 use super::{Controls, Event, V2};
 use crate::sim::body::{BODY, Body};
 
+mod sky;
 mod tricks;
+pub use sky::{GOLD_WIRE, KICKER, Slide};
 pub use tricks::{GOLD_SHOT, HANGS_BY, Loaded, MARK, SHOT, Swing, on_the_mark, pointing, rising};
 
 /// The length of the tick the movement was designed at.
@@ -150,6 +152,10 @@ pub enum Hold {
     Swing(Swing),
     /// In a cannon.
     Barrel(Loaded),
+    /// With the horn in a cloud.
+    Ground,
+    /// On a wire.
+    Wire(Slide),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -391,7 +397,8 @@ impl Player {
     pub fn pose(&self) -> Pose {
         let v = self.body.vel;
         match self.hold {
-            Hold::Ceiling | Hold::Swing(_) => Pose::Ceiling,
+            Hold::Ceiling | Hold::Swing(_) | Hold::Wire(_) => Pose::Ceiling,
+            Hold::Ground => Pose::Fall,
             Hold::Wall => Pose::Wall,
             Hold::Barrel(_) => Pose::Jump,
             Hold::Free if !self.body.on_floor && v.y < 0.0 => Pose::Jump,
@@ -444,7 +451,7 @@ impl Player {
         } else {
             self.coyote = (self.coyote - dt).max(0.0);
         }
-        let can_jump = self.body.on_floor || self.coyote > 0.0;
+        let mut can_jump = self.body.on_floor || self.coyote > 0.0;
         let mut can_blink = self.mods.has(Ability::Blink) && self.no_blink <= 0.0;
 
         match self.hold {
@@ -462,17 +469,26 @@ impl Player {
                 self.step_barrel(b, c, events);
                 can_blink = false;
             }
+            Hold::Ground => {
+                // The press that launched is used up, and one that did not is a blink down or nothing.
+                can_blink &= !self.step_ground(space, c, events);
+                can_jump = false;
+            }
+            Hold::Wire(s) => {
+                self.step_wire(s, space, c, events);
+                can_blink = false;
+            }
         }
 
         let caught = self.hold == Hold::Free && self.about_to_be_caught;
-        if c.jump_pressed && (caught || !c.down && !can_jump && self.about_to_catch(space, c)) {
+        if c.jump_pressed && (caught || !c.down && !can_jump && (self.about_to_catch(space, c) || self.about_to_sink(space, c))) {
             self.early = EARLY_LAUNCH;
         } else if c.jump_pressed {
             self.jump_buffer = 0.0;
             if c.down {
                 // Down and jump is always a blink down, even on the ground.
                 let fell = self.body.vel;
-                if can_blink && self.blink(space, true, events) {
+                if can_blink && (self.blink(space, true, events) || self.wink(space, true, events)) {
                     self.air_blink_used = true;
                     if self.body.on_floor {
                         self.land_on_rainbow(space, c, fell);
@@ -480,7 +496,11 @@ impl Player {
                 }
             } else if can_jump {
                 self.jump_buffer = self.mods.stat(Stat::JumpBufferTime, JUMP_BUFFER_TIME);
-            } else if !self.air_blink_used && can_blink && !self.about_to_bounce(space) && self.blink(space, false, events) {
+            } else if !self.air_blink_used
+                && can_blink
+                && !self.about_to_bounce(space)
+                && (self.blink(space, false, events) || self.wink(space, false, events))
+            {
                 self.air_blink_used = true;
             } else if self.about_to_land_uphill(space) {
                 // A moment too soon for the next hop, and there is nowhere to blink to: it waits for the ground.
@@ -599,6 +619,10 @@ impl Player {
             self.kept_speed *= way.x.abs();
             self.lip_left = 0.0;
         } else if !grounded && self.body.on_floor {
+            if self.sinks(space, c, v) {
+                self.sink(v, events);
+                return;
+            }
             self.land_on_rainbow(space, c, v);
         }
 
@@ -965,7 +989,9 @@ impl Player {
             self.hold = Hold::Free;
             self.wall_side = 0.0;
             self.wall_grace = 0.0;
-            self.body.pos.y += 2.0;
+            if was != Hold::Ground {
+                self.body.pos.y += 2.0;
+            }
         }
         let through = if down { self.floor_under(space).and_then(|at| self.blink_spot(space, from, at, down)) } else { None };
         let Some(to) = through.or_else(|| self.blink_spot(space, from, self.body.pos, down)) else { return false };

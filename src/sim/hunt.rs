@@ -76,7 +76,7 @@ fn play(from: &Node, m: Move, mut tape: Option<&mut Tape>) -> Option<Node> {
             Outcome::Playing => {}
         }
         // Think again at once when something changes.
-        let changed = sim.events.iter().any(|e| matches!(e, Event::Stick | Event::Blink { .. } | Event::Spring | Event::Hook(_) | Event::Bounce { .. } | Event::Load(_) | Event::Pop(_)))
+        let changed = sim.events.iter().any(|e| matches!(e, Event::Stick | Event::Blink { .. } | Event::Spring | Event::Hook(_) | Event::Bounce { .. } | Event::Load(_) | Event::Pop(_) | Event::Kicked { .. } | Event::Firefly(_)))
             || sim.player.body.on_floor && !was_on_floor;
         if changed && t >= 1 {
             break;
@@ -97,7 +97,12 @@ fn kind(n: &Node) -> u64 {
         Hold::Swing(_) => (0, 1),
         // In a cannon, all that changes is where the marker is.
         Hold::Barrel(b) => (0, 2 | ((b.since * 12.0) as u64 & 0x3f) << 2),
+        Hold::Wire(_) => (0, 3),
+        Hold::Ground => (1, 3),
     };
+    let g = &n.sim.gadgets;
+    // Which fireflies it has, and whether it is night.
+    let got = g.fireflies.iter().fold(g.night as u64, |all, f| all << 1 | f.got.is_some() as u64);
     let blink = (p.blink_cooldown_left() <= 0.0) as u64 | (p.air_blink_used() as u64) << 1;
     cell(b.pos.x, 32.0)
         | cell(b.pos.y, 32.0) << 14
@@ -109,6 +114,7 @@ fn kind(n: &Node) -> u64 {
         // How much of a bell's ring is left, in half seconds.
         | ((n.sim.gadgets.ringing().max(0.0) / 30.0).ceil() as u64 & 7) << 45
         | trick << 48
+        | got << 56
 }
 
 /// A way to the goal.

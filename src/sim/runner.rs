@@ -20,7 +20,7 @@ use std::collections::{BinaryHeap, HashMap};
 use std::sync::Arc;
 
 mod map;
-use map::Map;
+use map::{Map, Stand, stand};
 
 /// Ticks in a second. Everything here is counted in the ticks the game is played at.
 const SECOND: u32 = PLAY_RATE.0 * 60;
@@ -230,6 +230,9 @@ pub struct Runner {
     /// What it thought at first, and what it has learned since.
     first: Arc<Map>,
     map: Arc<Map>,
+    /// The same for every other way things have stood so far. Only levels with fireflies or winking blocks have any: see
+    /// [`stand`].
+    others: Vec<(Stand, Arc<Map>)>,
     places: Vec<Place>,
     /// How many of them there is room for.
     room: usize,
@@ -253,6 +256,8 @@ pub struct Runner {
     nearest_yet: (f64, u32),
     /// The nearest it has got to in its head since it last had to change its mind, with the tile.
     reached: (f64, usize, bool),
+    /// How things stood there, which says what map that tile is on.
+    reached_as: Stand,
     pondered: usize,
     worn: u16,
     /// Ticks it has stood still for without anything changing, so that all it has worked out still holds.
@@ -279,6 +284,7 @@ impl Runner {
         Self {
             first: map.clone(),
             map,
+            others: Vec::new(),
             places: Vec::new(),
             room: MOST_PLACES,
             root: 0,
@@ -294,6 +300,7 @@ impl Runner {
             nearest: (f64::MAX, 0),
             nearest_yet: (f64::MAX, 0),
             reached: (f64::MAX, 0, false),
+            reached_as: 0,
             pondered: 0,
             worn: 0,
             idle: 0,
@@ -315,7 +322,23 @@ impl Runner {
 
     /// About how many seconds it is to the goal from where somebody is, as far as the map can tell.
     pub fn far(&self, sim: &Sim) -> f64 {
-        self.map.far(sim).0
+        self.chart(sim).far(sim).0
+    }
+
+    /// The map that goes with how things stand there. If there is none yet, the first will have to do.
+    fn chart(&self, sim: &Sim) -> &Arc<Map> {
+        match stand(sim) {
+            0 => &self.map,
+            s => self.others.iter().find(|o| o.0 == s).map_or(&self.map, |o| &o.1),
+        }
+    }
+
+    /// Draws that map if this is the first time that things stand like that.
+    fn survey(&mut self, sim: &Sim) {
+        let s = stand(sim);
+        if s != 0 && self.others.iter().all(|o| o.0 != s) {
+            self.others.push((s, Arc::new(Map::of(&sim.level, s))));
+        }
     }
 
     /// Looks at the tick just played and says what to hold for the next one.
@@ -357,6 +380,7 @@ impl Runner {
 
     /// Starts from where it is with nothing worked out.
     fn begin(&mut self, sim: &Sim, held: &Controls) {
+        self.survey(sim);
         self.places.clear();
         self.hopes.clear();
         self.stones.clear();
@@ -368,7 +392,7 @@ impl Runner {
             sim: Box::new(sim.clone()),
             held: *held,
             keys: Vec::new(),
-            far: self.map.far(sim).0,
+            far: self.chart(sim).far(sim).0,
             against: 0.0,
             moves: Vec::new(),
             tried: 0,
@@ -385,7 +409,7 @@ impl Runner {
         if far < self.nearest.0 - 0.15 {
             (self.nearest, self.pondered) = ((far, sim.ticks), 0);
         }
-        let first = self.first.look(sim).0;
+        let first = if stand(sim) == 0 { &self.first } else { self.chart(sim) }.look(sim).0;
         if first < self.nearest_yet.0 - 0.15 {
             self.nearest_yet = (first, sim.ticks);
         }
@@ -481,9 +505,14 @@ impl Runner {
             return Some(cost);
         }
         let pain = (p.sim.hp - sim.hp) as f64 * PAIN;
-        let (far, tile) = if sim.outcome == Outcome::Finished { (0.0, 0) } else { self.map.far(&sim) };
+        if stand(&sim) != 0 {
+            self.survey(&sim);
+        }
+        let p = &self.places[at as usize];
+        let (far, tile) = if sim.outcome == Outcome::Finished { (0.0, 0) } else { self.chart(&sim).far(&sim) };
         if far < self.reached.0 {
-            self.reached = (far, tile, self.map.rings(&sim));
+            self.reached = (far, tile, self.chart(&sim).rings(&sim));
+            self.reached_as = stand(&sim);
         }
         // A run-up is not time wasted, or nobody would ever think of taking one.
         let excused = if matches!(mv, Move::RunUp { .. }) { took as f64 / SECOND as f64 * 0.85 } else { 0.0 };
@@ -559,7 +588,7 @@ impl Runner {
     /// Chooses what to do next.
     fn decide(&mut self, sim: &Sim) {
         let hold = sim.player.hold;
-        let rests = sim.player.body.on_floor && sim.player.body.vel.x == 0.0 || matches!(hold, Hold::Wall | Hold::Ceiling);
+        let rests = sim.player.body.on_floor && sim.player.body.vel.x == 0.0 || matches!(hold, Hold::Wall | Hold::Ceiling | Hold::Ground);
         let cools = |s: &Sim| s.player.blink_cooldown_left() > 0.0;
         if self.idle > 0 && !cools(sim) && cools(&self.places[self.root as usize].sim) {
             // Blink has come back in the meantime, and that changes everything.
@@ -594,7 +623,7 @@ impl Runner {
             return self.despair();
         }
         // Nothing gets it any nearer, as far as it can see. It stops to think, and then tries its best idea.
-        let hangs = matches!(hold, Hold::Swing(_) | Hold::Barrel(_));
+        let hangs = matches!(hold, Hold::Swing(_) | Hold::Barrel(_) | Hold::Wire(_));
         if hangs && self.pondered < 12 && !self.best().is_some_and(|b| b.1) && self.is_safe(self.root) {
             // It is not going anywhere, and later may be better.
             self.pondered += 1;
@@ -616,7 +645,9 @@ impl Runner {
             // There is no way on where it thought. That is worth remembering, and then there may be another.
             self.worn = (self.worn * 2).clamp(200, 800);
             let (_, tile, ringing) = self.reached;
-            Arc::make_mut(&mut self.map).wear(tile, ringing, self.worn);
+            let s = self.reached_as;
+            let map = self.others.iter_mut().find(|o| s != 0 && o.0 == s).map_or(&mut self.map, |o| &mut o.1);
+            Arc::make_mut(map).wear(tile, ringing, self.worn);
             self.reached.0 = f64::MAX;
             self.pondered = 1;
             if rests && stands_still(sim) {
@@ -661,7 +692,7 @@ impl Runner {
             if self.places[n].sim.outcome != Outcome::Playing {
                 continue;
             }
-            self.places[n].far = self.map.far(&self.places[n].sim).0;
+            self.places[n].far = self.chart(&self.places[n].sim).far(&self.places[n].sim).0;
             self.hope(n as u32);
         }
     }
@@ -807,6 +838,18 @@ impl Runner {
                 add(0.35, hold(-dir, Again, Off));
                 add(0.4, Move::Swing { dir: -dir });
             }
+            Hold::Ground => {
+                add(if way.up { 0.15 } else { 0.0 }, hold(dir, Again, Off));
+                add(if way.up { 0.0 } else { 0.3 }, hold(0.0, Again, Off));
+                add(0.3, hold(-dir, Again, Off));
+                add(0.6, Move::Hold { x: 0.0, jump: Off, kick: Again, down: true });
+            }
+            Hold::Wire(_) => {
+                add(0.0, hold(dir, Off, Off));
+                add(0.15, hold(dir, Again, Off));
+                add(0.3, Move::Hold { x: dir, jump: Off, kick: Off, down: true });
+                add(0.4, hold(-dir, Again, Off));
+            }
             Hold::Barrel(_) => {
                 add(0.0, Move::Fire);
                 add(0.1, hold(p.held.x, Off, Off));
@@ -822,7 +865,7 @@ impl Runner {
 
     /// Which way the map points from here.
     fn way(&self, sim: &Sim) -> Way {
-        let (_, start, layer) = self.map.look(sim);
+        let (_, start, layer) = self.chart(sim).look(sim);
         let w = self.map.w as usize;
         let at = (sim.player.body.pos.x + 19.0) / TILE - 0.5;
         let (mut i, mut dir, mut top) = (start, 0.0, start / w);
@@ -897,6 +940,7 @@ fn weight(sim: &Sim) -> usize {
     let g = &sim.gadgets;
     let things = g.anemones.len() + g.shards.len() + g.springs.len() + g.crumbles.len() + g.sparkles.len() + g.bells.len() + g.chimes.len();
     let more = g.lanterns.len() + g.cannons.len() + g.balloons.len() + g.papers.len() + sim.level.winds.len();
+    let more = more + g.kickers.len() + g.wires.len() + g.winks.len() + g.fireflies.len();
     size_of::<Sim>() + size_of::<Place>() + (sim.solids.len() + things + more) * 72 + 512
 }
 
@@ -961,6 +1005,8 @@ fn kind(sim: &Sim, held: &Controls, late: bool) -> u64 {
         Hold::Wall => 5,
         Hold::Swing(s) => 6 | ((s.angle.to_degrees() / 10.0).round() as i64 as u64 & 63) << 3 | ((s.speed > 0.0) as u64) << 9,
         Hold::Barrel(b) => 7 | ((b.since * 12.0) as u64 & 63) << 3,
+        Hold::Wire(_) => 8 << 10,
+        Hold::Ground => 9 << 10,
     };
     let near = |at: V2| is_near(sim, at);
     let mut world = (sim.gadgets.ringing().max(0.0) / 30.0).ceil() as u64;
@@ -978,6 +1024,10 @@ fn kind(sim: &Sim, held: &Controls, late: bool) -> u64 {
         used(s.torn, i);
         used(s.rips > 0, s.rips as usize);
     }
+    for f in &sim.gadgets.fireflies {
+        world = world << 1 | f.got.is_some() as u64;
+    }
+    world = world << 1 | sim.gadgets.night as u64;
     let blink = (p.blink_cooldown_left() <= 0.0) as u64 | (p.air_blink_used() as u64) << 1;
     let parts = [
         cell(b.pos.x, 32.0),

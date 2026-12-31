@@ -420,7 +420,7 @@ mod tests {
         let n = names.len();
         names.dedup();
         assert_eq!(names.len(), n);
-        assert_eq!(songbook().len(), 9);
+        assert_eq!(songbook().len(), 12);
         assert!(songbook().iter().all(|s| s.songs.len() >= 3));
     }
 

@@ -13,7 +13,7 @@ use super::super::view::{MIDDLE, Scenery};
 use super::code;
 use super::edit::{self, Clip, between, blot, span};
 use super::parts::{Part, SCENERY, Stuff, TABS, parts};
-use super::plan::{Kind, LEAST, MOST, Plan, SEEDS, Sits, Thing, Tile, UP};
+use super::plan::{Kind, LEAST, MOST, Plan, SEEDS, Sits, Thing, Tile, UP, LEFT, RIGHT};
 use super::racers::Racers;
 use super::scout::Scout;
 use crate::engine::art::Art;
@@ -699,6 +699,14 @@ impl Builder {
                 let under = if solid(row) { (row..self.plan.size().1).find(|r| !solid(*r)) } else { (0..=row).rev().find(|r| *r > 0 && solid(r - 1)) };
                 (t.x, t.y) = (col as f64, under.unwrap_or(row) as f64);
             }
+            _ if t.kind == Kind::Kicker => {
+                (t.x, t.y) = (col as f64, row as f64);
+                // It faces away from the wall it is put on.
+                let wall = |x: i32| !self.plan.tile(x, row).is_air();
+                if wall(col - 1) != wall(col + 1) {
+                    t.way = if wall(col + 1) { LEFT } else { RIGHT };
+                }
+            }
             Sits::InTile | Sits::Over => (t.x, t.y) = (col as f64, row as f64),
             Sits::Anywhere => (t.x, t.y) = (half(x), half(y)),
         }
@@ -716,7 +724,9 @@ impl Builder {
         let (x, y, w, h) = t.area();
         let mut out = Vec::new();
         match t.kind {
-            Kind::Wind | Kind::Paper => {
+            Kind::Wire => return vec![(Grip::Left, (t.x + 0.5, t.y + 0.5)), (Grip::Right, (t.x + t.n + 0.5, t.y + t.m + 0.5))],
+            Kind::Kicker => out.push((Grip::Right, (x + 0.5, y + h))),
+            Kind::Wind | Kind::Paper | Kind::Wink => {
                 out.extend([(false, false), (true, false), (false, true), (true, true)].map(|(r, b)| (Grip::Corner(r, b), (x + if r { w } else { 0.0 }, y + if b { h } else { 0.0 }))));
             }
             _ if t.kind.nature().long.is_some() => out.extend([(Grip::Left, (x, y + 0.5)), (Grip::Right, (x + w, y + 0.5))]),
@@ -740,6 +750,23 @@ impl Builder {
     fn pull(t: &mut Thing, grip: Grip, (px, py): (f64, f64)) {
         let (x, y, w, h) = t.area();
         let (right, bottom) = (x + w, y + h);
+        if t.kind == Kind::Wire {
+            // The end that is not being pulled stays where it is.
+            let (hx, hy) = ((px * 2.0 - 1.0).round() / 2.0, (py * 2.0 - 1.0).round() / 2.0);
+            let (first, last) = ((t.x, t.y), (t.x + t.n, t.y + t.m));
+            let (first, last) = if grip == Grip::Left { ((hx, hy), last) } else { (first, (hx, hy)) };
+            if (last.0 - first.0).hypot(last.1 - first.1) >= 1.0 {
+                (t.x, t.y, t.n, t.m) = (first.0, first.1, last.0 - first.0, last.1 - first.1);
+            }
+            return;
+        }
+        if t.kind == Kind::Kicker {
+            // As it has only just been put down, the pointer is still in its first tile.
+            if py >= y + 1.0 {
+                t.h = (py - y).round() as i32;
+            }
+            return;
+        }
         let left = |t: &mut Thing| {
             let to = px.round().clamp(0.0, right - 1.0);
             (t.x, t.w) = (to, (right - to) as i32);
@@ -952,14 +979,27 @@ impl Builder {
             Kind::Crumble => "sfx_crumble",
             Kind::Sparkle | Kind::Speed => "sfx_blink_ready",
             Kind::Shard => "sfx_shatter",
+            Kind::Kicker => "sfx_kicker",
+            Kind::Wire => "sfx_hook",
+            Kind::Wink => "sfx_wink",
+            Kind::Firefly => "sfx_firefly",
+            Kind::Dark => "sfx_dark",
             _ => "sfx_stick",
         };
         desk.audio.play(sound, 0.08);
+        let pulls = matches!(t.kind, Kind::Wire | Kind::Kicker);
         let (long, grab) = (t.kind.nature().long.is_some(), (self.pointer().0 - t.x, self.pointer().1 - t.y));
         self.plan.things.push(t);
         let thing = self.plan.things.len() - 1;
         self.picked = Picked::Thing(thing);
-        self.hand = if long { Hand::Stretch { thing, from: self.square() } } else { Hand::Carry { thing, grab } };
+        self.hand = if pulls {
+            // One end is down, and the other goes along until the button is let go.
+            Hand::Grip { thing, grip: Grip::Right }
+        } else if long {
+            Hand::Stretch { thing, from: self.square() }
+        } else {
+            Hand::Carry { thing, grab }
+        };
         self.changed();
     }
 
@@ -1218,7 +1258,7 @@ impl Builder {
             let all = (0..TABS.len()).flat_map(|tab| parts(tab, self.plan.biome).into_iter().map(move |p| (tab, p)));
             let like = |p: &Part| match p.stuff {
                 Stuff::Prop(name) => t.kind == Kind::Prop && t.words == name,
-                Stuff::Thing(kind, way, gold) => kind == t.kind && (kind != Kind::Wind || (way == UP) == (t.way == UP)) && (kind == Kind::Paper || gold == t.gold) && (kind != Kind::Arrow || way == t.way),
+                Stuff::Thing(kind, way, gold) => kind == t.kind && (kind != Kind::Wind || (way == UP) == (t.way == UP)) && (kind == Kind::Paper || gold == t.gold) && (!matches!(kind, Kind::Arrow | Kind::Wink) || way == t.way),
                 _ => false,
             };
             let Some((tab, p)) = all.into_iter().find(|(_, p)| like(p)) else { return };

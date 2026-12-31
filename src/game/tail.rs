@@ -308,6 +308,12 @@ impl Tail {
         self.lit
     }
 
+    /// A place along it, from 0 at the root to 1 at the tip, with the unicorn at `unicorn`.
+    pub fn at(&self, share: f64, unicorn: V2) -> V2 {
+        let i = (share.clamp(0.0, 1.0) * PIECES as f64) as usize;
+        self.spots.get(i).map_or(self.laid, |s| s.at) + unicorn - self.laid
+    }
+
     fn length(&self) -> f64 {
         54.0 + 40.0 * self.lit as f64
     }

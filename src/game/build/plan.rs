@@ -5,7 +5,7 @@
 //! always written in the same order, because a recorded run only comes out the same on exactly the same level.
 
 use super::super::biome::BIOMES;
-use crate::sim::level::{Blow, Cell, Level, Material, Scatter, Slope, TILE};
+use crate::sim::level::{Blow, Cell, Level, MOST_FIREFLIES, Material, Scatter, Slope, TILE};
 use crate::sim::tape::Tape;
 use crate::sim::{FIRST_RULES, HEARTS, MOST_HEARTS, Outcome, RULES};
 use std::cmp::Ordering;
@@ -26,7 +26,8 @@ pub const BY_LONG: usize = 24;
 pub const SIGN_LONG: usize = 120;
 
 /// Their places here are in the numbers of tiles and in share codes, so a new one goes at the end.
-pub const MATERIALS: [Material; 6] = [Material::Rock, Material::Wood, Material::Pool, Material::Rainbow, Material::Rubber, Material::Bedrock];
+pub const MATERIALS: [Material; 7] =
+    [Material::Rock, Material::Wood, Material::Pool, Material::Rainbow, Material::Rubber, Material::Bedrock, Material::Cloud];
 pub const SLOPES: [Slope; 6] = [Slope::Up45, Slope::Down45, Slope::Up26A, Slope::Up26B, Slope::Down26A, Slope::Down26B];
 
 fn material_word(m: Material) -> &'static str {
@@ -37,6 +38,7 @@ fn material_word(m: Material) -> &'static str {
         Material::Rainbow => "rainbow",
         Material::Rubber => "rubber",
         Material::Bedrock => "bedrock",
+        Material::Cloud => "cloud",
     }
 }
 
@@ -128,6 +130,13 @@ pub enum Kind {
     Arrow,
     Prop,
     Eye,
+    // Those of the night sky. New ones go at the end, for the ids and codes of levels go by the order.
+    Kicker,
+    Wire,
+    /// By day or by night, which is the way it has.
+    Wink,
+    Firefly,
+    Dark,
 }
 
 /// How a thing sits in the level.
@@ -166,6 +175,8 @@ pub struct Nature {
     pub sits: Sits,
     /// Tiles long, if it can be longer than one: how long at first.
     pub long: Option<i32>,
+    /// The same for something that is only ever tall.
+    pub tall: Option<i32>,
     pub n: Option<Knob>,
     pub m: Option<Knob>,
     /// Whether there is a gold one.
@@ -175,7 +186,7 @@ pub struct Nature {
 }
 
 impl Kind {
-    pub const ALL: [Kind; 18] = [
+    pub const ALL: [Kind; 23] = [
         Kind::Bramble,
         Kind::Anemone,
         Kind::Shard,
@@ -194,10 +205,15 @@ impl Kind {
         Kind::Arrow,
         Kind::Prop,
         Kind::Eye,
+        Kind::Kicker,
+        Kind::Wire,
+        Kind::Wink,
+        Kind::Firefly,
+        Kind::Dark,
     ];
 
     pub fn nature(self) -> Nature {
-        let plain = Nature { word: "", name: "", sits: Sits::InTile, long: None, n: None, m: None, gold: false, plays: true };
+        let plain = Nature { word: "", name: "", sits: Sits::InTile, long: None, tall: None, n: None, m: None, gold: false, plays: true };
         match self {
             Kind::Bramble => Nature { word: "bramble", name: "Thorns", sits: Sits::OnFloor, long: Some(1), ..plain },
             Kind::Anemone => Nature { word: "anemone", name: "Shy anemone", sits: Sits::OnFloor, long: Some(1), n: knob("Beat", 0.0, 169.0, 10.0, 0.0), ..plain },
@@ -216,6 +232,11 @@ impl Kind {
             Kind::Hint => Nature { word: "hint", name: "Sign", sits: Sits::OnFloor, plays: false, ..plain },
             Kind::Arrow => Nature { word: "arrow", name: "Arrow", sits: Sits::OnFloor, plays: false, ..plain },
             Kind::Prop => Nature { word: "prop", name: "Scenery", sits: Sits::OnFloor, plays: false, ..plain },
+            Kind::Kicker => Nature { word: "kicker", name: "Kicker", tall: Some(2), ..plain },
+            Kind::Wire => Nature { word: "wire", name: "Wire", sits: Sits::Anywhere, n: knob("Across", -80.0, 80.0, 0.5, 10.0), m: knob("Down", -60.0, 60.0, 0.5, 3.0), gold: true, ..plain },
+            Kind::Wink => Nature { word: "day", name: "Winking block", sits: Sits::Over, long: Some(3), ..plain },
+            Kind::Firefly => Nature { word: "firefly", name: "Firefly", sits: Sits::Anywhere, ..plain },
+            Kind::Dark => Nature { word: "dark", name: "The dark", n: knob("Speed", 0.5, 20.0, 0.5, 5.0), ..plain },
             Kind::Eye => Nature { word: "eye", name: "Watchful eye", sits: Sits::Anywhere, n: knob("Size", 0.4, 3.0, 0.1, 1.0), plays: false, ..plain },
         }
     }
@@ -226,7 +247,12 @@ pub const LEFT: u8 = 1;
 pub const UP: u8 = 2;
 const WAYS: [&str; 3] = ["right", "left", "up"];
 
-/// Something put down in a level. What the numbers mean goes by its kind: see [`Kind::nature`].
+/// The way a winking block has that is there by day, and one that is there by night.
+pub const DAY: u8 = RIGHT;
+pub const NIGHT: u8 = LEFT;
+
+/// Something put down in a level. What the numbers mean goes by its kind: see [`Kind::nature`]. The numbers of a wire are how
+/// far its other end is, across and down.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Thing {
     pub kind: Kind,
@@ -238,7 +264,7 @@ pub struct Thing {
     pub m: f64,
     /// Gold, or for scenery, facing the other way.
     pub gold: bool,
-    /// Which way wind blows and an arrow points: [`RIGHT`], [`LEFT`] or [`UP`].
+    /// Which way wind blows, an arrow points, a kicker throws and the dark goes: [`RIGHT`], [`LEFT`] or [`UP`].
     pub way: u8,
     /// What is on a sign, or which picture scenery is.
     pub words: String,
@@ -268,7 +294,7 @@ impl Thing {
             x,
             y,
             w: nature.long.unwrap_or(1),
-            h: 1,
+            h: nature.tall.unwrap_or(1),
             n: usual(nature.n),
             m: usual(nature.m),
             gold: false,
@@ -287,12 +313,21 @@ impl Thing {
 
     /// The tiles it covers, as left, top, width and height.
     pub fn area(&self) -> (f64, f64, f64, f64) {
+        if self.kind == Kind::Wire {
+            return (self.x + self.n.min(0.0), self.y + self.m.min(0.0), self.n.abs() + 1.0, self.m.abs() + 1.0);
+        }
         let up = if self.kind.nature().sits == Sits::OnFloor { 1.0 } else { 0.0 };
         let left = if self.kind == Kind::Prop { self.x - 0.5 } else { self.x };
         (left, self.y - up, self.w as f64, self.h as f64)
     }
 
     pub fn covers(&self, x: f64, y: f64) -> bool {
+        if self.kind == Kind::Wire {
+            // Near the line itself, and not somewhere in the rectangle round it.
+            let (dx, dy) = (x - self.x - 0.5, y - self.y - 0.5);
+            let far = ((dx * self.n + dy * self.m) / (self.n * self.n + self.m * self.m).max(0.01)).clamp(0.0, 1.0);
+            return (dx - self.n * far).hypot(dy - self.m * far) < 0.55;
+        }
         let (l, t, w, h) = self.area();
         x >= l && x < l + w && y >= t && y < t + h
     }
@@ -319,7 +354,7 @@ impl Thing {
         }
         let over = nature.sits == Sits::Over;
         self.w = if nature.long.is_some() { self.w.clamp(1, w) } else { 1 };
-        self.h = if over { self.h.clamp(1, h) } else { 1 };
+        self.h = if over || nature.tall.is_some() { self.h.clamp(1, h) } else { 1 };
         if self.kind == Kind::Paper && self.w > 1 && self.h > 1 {
             // It is a hoop or a drum.
             if self.w > self.h { self.h = 1 } else { self.w = 1 }
@@ -327,7 +362,27 @@ impl Thing {
         let within = |v: f64, k: Option<Knob>| k.map_or(0.0, |k| neat(v.clamp(k.from, k.to)));
         (self.n, self.m) = (within(self.n, nature.n), within(self.m, nature.m));
         self.gold &= nature.gold || self.kind == Kind::Prop;
-        self.way = if matches!(self.kind, Kind::Wind | Kind::Arrow) { self.way.min(UP) } else { 0 };
+        self.way = match self.kind {
+            Kind::Wind | Kind::Arrow | Kind::Dark => self.way.min(UP),
+            Kind::Kicker | Kind::Wink => self.way.min(LEFT),
+            _ => 0,
+        };
+        match self.kind {
+            Kind::Wire => {
+                // Both ends are in the level, and far enough apart to be two.
+                let (right, foot) = (w as f64 - 1.0, h as f64 - 1.0);
+                let far = (neat((self.x + self.n).clamp(0.0, right)), neat((self.y + self.m).clamp(0.0, foot)));
+                (self.x, self.y) = (self.x.clamp(0.0, right), self.y.clamp(0.0, foot));
+                (self.n, self.m) = (neat(far.0 - self.x), neat(far.1 - self.y));
+                if self.n.hypot(self.m) < 1.0 {
+                    (self.n, self.m) = (if self.x + 1.0 <= right { 1.0 } else { -1.0 }, 0.0);
+                }
+            }
+            // It reaches from one side of the level to the other, so only one of the two means anything.
+            Kind::Dark if self.way == UP => self.x = 0.0,
+            Kind::Dark => self.y = 0.0,
+            _ => {}
+        }
         self.words = match self.kind {
             Kind::Hint => self.words.split('\n').map(|l| one_line(l, SIGN_LONG)).collect::<Vec<_>>().join("\n").chars().take(SIGN_LONG).collect::<String>().trim().into(),
             Kind::Prop => self.words.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').take(24).collect(),
@@ -354,7 +409,11 @@ impl Thing {
             Kind::Anemone => format!("{word} {x} {y} {w} {}", n.round()),
             Kind::Shard | Kind::Spring | Kind::Balloon | Kind::Eye => format!("{word} {x} {y} {n}"),
             Kind::Wind => format!("{word} {x} {y} {w} {h} {} {n}", WAYS[self.way as usize % 3]),
-            Kind::Sparkle | Kind::Speed | Kind::Bell => format!("{word} {x} {y}"),
+            Kind::Sparkle | Kind::Speed | Kind::Bell | Kind::Firefly => format!("{word} {x} {y}"),
+            Kind::Kicker => format!("{word} {x} {y} {} {h}", WAYS[self.way as usize % 2]),
+            Kind::Wire => format!("{word} {x} {y} {} {}{gold}", neat(x + n), neat(y + m)),
+            Kind::Wink => format!("{} {x} {y} {w} {h}", if self.way == NIGHT { "night" } else { "day" }),
+            Kind::Dark => format!("{word} {} {n} {}", WAYS[self.way as usize % 3], if self.way == UP { y } else { x }),
             Kind::Swing => format!("{word} {x} {y} {n}{gold}"),
             Kind::Cannon => format!("{word} {x} {y} {n} {m}{gold}"),
             Kind::Paper => format!("{word} {x} {y} {w} {h} {n}"),
@@ -517,6 +576,13 @@ impl Plan {
         self.things = things.into_iter().filter_map(|t| t.tidied(size)).take(MOST_THINGS).collect();
         self.things.sort_by(Thing::order);
         self.things.dedup();
+        // There is one dark, and only so many fireflies that anybody can keep them in mind.
+        let (mut dark, mut flies) = (0, 0);
+        self.things.retain(|t| {
+            dark += (t.kind == Kind::Dark) as usize;
+            flies += (t.kind == Kind::Firefly) as usize;
+            (t.kind != Kind::Dark || dark == 1) && (t.kind != Kind::Firefly || flies <= MOST_FIREFLIES)
+        });
         self.name = one_line(&self.name, NAME_LONG);
         self.by = one_line(&self.by, BY_LONG);
         self.biome = self.biome.min(BIOMES.len() - 1);
@@ -692,6 +758,15 @@ impl Plan {
         t.extend(l.arrows.iter().map(|(x, y, s)| Thing { way: WAYS.iter().position(|w| w == s).unwrap_or(0) as u8, ..at(Kind::Arrow, *x, *y) }));
         t.extend(l.props.iter().map(|s| Thing { words: s.name.clone(), gold: s.flip, ..new(Kind::Prop, s.x, s.y as f64) }));
         t.extend(l.eyes.iter().map(|(x, y, n)| Thing { n: *n, ..new(Kind::Eye, *x, *y) }));
+        t.extend(l.kickers.iter().map(|k| Thing { h: k.h, way: k.left as u8, ..at(Kind::Kicker, k.x, k.y) }));
+        t.extend(l.wires.iter().map(|w| Thing { n: neat(w.to.0 - w.from.0), m: neat(w.to.1 - w.from.1), gold: w.gold, ..new(Kind::Wire, w.from.0, w.from.1) }));
+        t.extend(l.winks.iter().map(|w| Thing { w: w.w, h: w.h, way: w.night as u8, ..at(Kind::Wink, w.x, w.y) }));
+        t.extend(l.fireflies.iter().map(|(x, y)| new(Kind::Firefly, *x, *y)));
+        t.extend(l.dark.iter().map(|d| {
+            let way = [Blow::Right, Blow::Left, Blow::Up].iter().position(|b| *b == d.way).unwrap_or(0) as u8;
+            let (x, y) = if way == UP { (0.0, d.from) } else { (d.from, 0.0) };
+            Thing { n: d.speed, way, ..new(Kind::Dark, x, y) }
+        }));
         // The game's own lines are played by bots, which do not start quite as people do, and nobody says they finished.
         let tape = l.fast.first().and_then(|f| f.strip_prefix("tape ")).and_then(Tape::from_text).filter(|t| t.settled);
         p.finish = tape.zip(l.finished.clone()).filter(|(t, f)| t.ticks() == f.0).map(|(t, (_, on))| Finish { tape: Arc::new(t), on });
@@ -785,6 +860,7 @@ mod tests {
     fn all() -> Vec<Arc<Level>> {
         let mut all = crate::game::levels().unwrap();
         all.extend(crate::game::courses().unwrap());
+        all.extend(crate::game::stars().unwrap());
         all
     }
 
@@ -801,7 +877,7 @@ mod tests {
             assert_eq!(t.cell().map_or(Tile::AIR, |c| Tile::new(c.material, c.slope)), t);
         }
         // Share codes go by these, so what there was before keeps its number.
-        assert_eq!(MATERIALS.map(|m| Tile::flat(m).number()), [1, 8, 15, 22, 29, 36]);
+        assert_eq!(MATERIALS.map(|m| Tile::flat(m).number()), [1, 8, 15, 22, 29, 36, 43]);
     }
 
     /// The game's own levels go on to the board and come back as they were.

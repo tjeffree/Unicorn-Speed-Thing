@@ -5,8 +5,9 @@ use super::app::{Do, Page, TRIAL_HP};
 use super::biome::{self, BIOMES, STORY};
 use super::build::plan::is_own;
 use super::menu::{BUTTON_HEIGHT, PALE, Pen};
+use super::nightsky;
 use super::pages::{Sheet, backdrop_of};
-use super::save::{Medal, Medals, Records, Runs, clock, long_clock};
+use super::save::{Medal, Medals, Records, Runs, Which, clock, long_clock};
 use super::view::GOLD;
 use crate::engine::canvas::{Area, Colour};
 use crate::engine::gfx::SCREEN;
@@ -65,8 +66,11 @@ fn place(id: &str) -> Option<usize> {
     id.strip_prefix('c')?.parse::<usize>().ok()?.checked_sub(1)
 }
 
-/// The part of a run a level belongs to, and its colour: an act of the carnival, or a biome of the story.
+/// The part of a run a level belongs to, and its colour: an act of the carnival, a constellation, or a biome of the story.
 pub fn part(level: &Level) -> (&'static str, Colour) {
+    if let Some(c) = nightsky::part(&level.id) {
+        return c;
+    }
     let Some(n) = place(&level.id) else {
         let b = &BIOMES[biome::of(level)];
         return (b.name, b.accent);
@@ -75,8 +79,12 @@ pub fn part(level: &Level) -> (&'static str, Colour) {
     (act.1, act.3)
 }
 
-/// What a level is called on screen: the story's go by number, and the carnival's by act and place in it.
+/// What a level is called on screen: the story's go by number, the carnival's by act and place in it, and those of the sky
+/// by constellation.
 pub fn label(id: &str) -> String {
+    if let Some(l) = nightsky::label(id) {
+        return l;
+    }
     let Some(n) = place(id) else { return id.into() };
     match n / ACT {
         act if act >= FINALE => ACTS[FINALE].0.into(),
@@ -154,9 +162,9 @@ pub fn page(p: Sheet, b: &Bill) {
     };
     if all {
         if b.runs.show.is_some() {
-            button(p, "Carry on with the show", 380.0, Do::ShowAgain);
+            button(p, "Carry on with the show", 380.0, Do::Again(Which::Show));
         }
-        button(p, "The Full Show", 280.0, Do::Show);
+        button(p, "The Full Show", 280.0, Do::Whole(Which::Show));
     }
     button(p, "Back", 180.0, Do::Open(Page::Main));
     if let Some(d) = b.runs.best(TRIAL_HP, b.courses.len()) {

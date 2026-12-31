@@ -375,7 +375,7 @@ mod tests {
     #[test]
     fn every_sound_can_be_read() {
         let mut n = 0;
-        for name in assets::names("audio/") {
+        for name in assets::names("audio/sfx/") {
             let bytes = assets::get(name).unwrap();
             let clip = read_wav(&bytes).unwrap_or_else(|e| panic!("{name}: {e}"));
             assert!(clip.data.iter().any(|s| s[0].abs() > 1000), "{name} is silent");

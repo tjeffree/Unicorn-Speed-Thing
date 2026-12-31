@@ -187,6 +187,12 @@ impl<C: Copy> Pen<'_, C> {
         chosen
     }
 
+    /// A button that looks like whatever is drawn there. Returns whether it is the chosen one.
+    pub fn place(&mut self, a: Area, command: C) -> bool {
+        self.menu.next.push((a, command, false));
+        self.menu.next.len() == self.menu.focus + 1
+    }
+
     /// A small button for the mouse alone, on top of one that is chosen. Returns whether the mouse is on it.
     pub fn spot(&mut self, a: Area, command: C) -> bool {
         self.menu.spots[1].push((a, command));

@@ -1,7 +1,7 @@
 //! What the builder looks like. The level is drawn by the same hands as in play. Everything laid over it is drawn in
 //! screen pixels, so that lines are as thick from far away as from near.
 
-use super::super::biome::BIOMES;
+use super::super::biome::{BIOMES, on_offer};
 use super::super::menu::PALE;
 use super::super::save::clock;
 use super::super::story::DIFFICULTIES;
@@ -12,7 +12,7 @@ use super::edit::{blot, span};
 use super::icons::{self, Icon};
 use super::parcel::ONE_MESSAGE;
 use super::parts::{Part, Stuff, TABS};
-use super::plan::{Kind, MOST, Thing, UP};
+use super::plan::{Kind, MOST, Thing, UP, LEFT, NIGHT};
 use super::racers::{EVERY, Fate, MARKED, Way};
 use super::reach::arcs;
 use crate::engine::art::Art;
@@ -237,6 +237,39 @@ pub fn sketch(v: &mut View, t: &Thing, biome: usize, c: Colour) {
                 v.put(&s, Area::centred(x, y - s.h() / 2.0 + 6.0, s.w(), s.h()).facing(t.gold), c);
             }
         }
+        Kind::Kicker => {
+            let s = art.get("shared/kicker");
+            for i in 0..t.h {
+                let part = if t.h == 1 { 3 } else if i == 0 { 0 } else if i + 1 == t.h { 2 } else { 1 };
+                v.put(&s.frame(part, 8), Area::new(x, y + i as f32 * 64.0, 64.0, 64.0).facing(t.way == LEFT), c);
+            }
+        }
+        Kind::Wire => {
+            let (a, b) = ((x + 32.0, y + 32.0), (px(t.x + t.n) + 32.0, px(t.y + t.m) + 32.0));
+            v.canvas.stroke(a, b, 13.0, INK.fade(c.3));
+            v.canvas.stroke(a, b, 6.0, if t.gold { GOLD } else { Colour::hex(0xC9D3F0) }.fade(c.3));
+            for (px, py) in [a, b] {
+                v.centred(&art.get("shared/peg").frame(t.gold as u16, 2), px, py, 1.0, c);
+            }
+        }
+        Kind::Wink => {
+            let s = art.get("shared/wink").frame((t.way == NIGHT) as u16, 2);
+            for (i, j) in (0..t.w).flat_map(|i| (0..t.h).map(move |j| (i, j))) {
+                v.put(&s, Area::new(x + i as f32 * 64.0, y + j as f32 * 64.0, 64.0, 64.0), c);
+            }
+            let whole = Area::new(x, y, t.w as f32 * 64.0, t.h as f32 * 64.0);
+            v.canvas.outline(whole.grow(-1.0), 8.0, 4.0, Colour::hex(if t.way == NIGHT { 0x9A9CFF } else { 0xFFD572 }).fade(c.3));
+        }
+        Kind::Firefly => v.centred(&art.get("shared/firefly").frame(0, 4), x + 32.0, y + 32.0, 1.0, c),
+        Kind::Dark => {
+            let s = art.get("shared/wisp");
+            for (dx, dy, size, colour) in [(6.0, -8.0, 84.0, 0x8E1238), (0.0, 0.0, 78.0, 0x1A0F2A)] {
+                v.canvas.shape(&s, Area::centred(x + 32.0 + dx, y + 32.0 + dy, size, size), Colour::hex(colour).fade(c.3));
+            }
+            for side in [-1.0, 1.0] {
+                v.canvas.oval(x + 32.0 + side * 14.0, y + 30.0, 9.0, 7.0, Colour::hex(0xFFB84A).fade(c.3));
+            }
+        }
         Kind::Eye => {
             let scale = t.n as f32;
             v.centred(&art.get("biomes/deep/eye_lids").frame(3, 4), x, y, scale, c);
@@ -257,6 +290,7 @@ fn picture(ui: &mut Ui, p: &Part, biome: usize, to: Area) {
         Material::Rainbow => art.get("biomes/rainbow/terrain_rainbow"),
         Material::Rubber => art.get("shared/terrain_rubber"),
         Material::Bedrock => art.get(&format!("biomes/{key}/terrain_bedrock")),
+        Material::Cloud => art.get("shared/terrain_cloud"),
     };
     let tile = |ui: &mut Ui, m: Material, id: u16, x: f32, y: f32| ui.c.sprite(&sheet(m).part(id % 8 * 64, id / 8 * 64, 64, 64), Area::new(x * 64.0, y * 64.0, 64.0, 64.0), Colour::WHITE);
     match p.stuff {
@@ -275,6 +309,9 @@ fn picture(ui: &mut Ui, p: &Part, biome: usize, to: Area) {
         Stuff::Thing(..) | Stuff::Prop(_) => {
             if let Some(mut t) = p.thing(0.0, 0.0) {
                 (t.w, t.h) = (t.w.min(2), t.h.min(2));
+                if t.kind == Kind::Wire {
+                    (t.n, t.m) = (1.6, if t.gold { -0.9 } else { 0.9 });
+                }
                 let mut v = View { canvas: ui.c, text: ui.text, art, corner: (-4000.0, -4000.0), span: (8000.0, 8000.0), far: (0.0, 0.0) };
                 sketch(&mut v, &t, biome, Colour::WHITE);
             }
@@ -301,7 +338,8 @@ fn said(t: &Thing, second: bool) -> String {
     let v = if second { t.m } else { t.n };
     let tiles = |v: f64| if v == 1.0 { "1 tile".into() } else { format!("{v} tiles") };
     match (t.kind, second) {
-        (Kind::Spring | Kind::Balloon | Kind::Swing | Kind::Shard, _) => tiles(v),
+        (Kind::Spring | Kind::Balloon | Kind::Swing | Kind::Shard | Kind::Wire, _) => tiles(v),
+        (Kind::Dark, _) => format!("{v} a second"),
         (Kind::Cannon, false) => format!("{v}\u{b0}"),
         (Kind::Cannon, true) if v == 0.0 => "Fires by itself".into(),
         (Kind::Cannon, true) => format!("{v:.1} s"),
@@ -378,7 +416,7 @@ impl Builder {
         for w in &level.winds {
             v.wind(w, time);
         }
-        v.goal(level, time, true);
+        v.goal(level, time, true, true);
         for r in &self.racers.all {
             v.passing(&r.play);
             let at = r.play.player_at(r.play.between(now));
@@ -390,7 +428,7 @@ impl Builder {
         let (px, py) = self.pointer();
         self.crowd.draw(v.canvas, V2::new(px * 64.0 - MIDDLE.0 as f64, py * 64.0 - MIDDLE.1 as f64), (eye.x, eye.y), span);
         v.gadgets(play, level, biome.thorns, time, t);
-        v.goal(level, time, false);
+        v.goal(level, time, false, true);
 
         // Whoever is waiting at the start.
         let at = self.still.player_at(1.0);
@@ -687,6 +725,20 @@ impl Builder {
                 ui.c.stroke(a, b, 4.0, GOLD);
             }
             Kind::Balloon => ui.dashes(at(mx, my), at(mx, my - t.n), GOLD),
+            Kind::Dark => {
+                // Where its edge begins, from one side of the level to the other, and which way it goes.
+                let (wide, high) = (self.plan.size().0 as f64, self.plan.size().1 as f64);
+                let (a, b) = if t.way == UP { ((0.0, t.y), (wide, t.y)) } else { ((t.x, 0.0), (t.x, high)) };
+                ui.dashes(at(a.0, a.1), at(b.0, b.1), Colour::hex(0xE05A7A));
+                let (dx, dy) = [(1.0, 0.0), (-1.0, 0.0), (0.0, -1.0)][t.way as usize % 3];
+                for k in 1..12 {
+                    let f = k as f64 / 12.0;
+                    let (px, py) = (a.0 + (b.0 - a.0) * f, a.1 + (b.1 - a.1) * f);
+                    let (tip, foot) = (at(px + dx * 1.2, py + dy * 1.2), at(px, py));
+                    ui.c.stroke(foot, tip, 4.0, Colour::hex(0xE05A7A));
+                    ui.c.disc(tip.0, tip.1, 6.0, Colour::hex(0xE05A7A));
+                }
+            }
             Kind::Shard => {
                 for side in [-1.0, 1.0] {
                     ui.dashes(at(mx, my), at(mx + side * t.n, my), GOLD);
@@ -815,7 +867,7 @@ impl Builder {
                     ui.button(Area::new(a.x + 240.0, y, 38.0, 38.0), "+", Tap::Knob(second, 1), "More", Look::Rest);
                     y += 46.0;
                 }
-                let turns = matches!(t.kind, Kind::Wind | Kind::Arrow | Kind::Cannon | Kind::Paper | Kind::Prop | Kind::Anemone);
+                let turns = matches!(t.kind, Kind::Wind | Kind::Arrow | Kind::Cannon | Kind::Paper | Kind::Prop | Kind::Anemone | Kind::Kicker | Kind::Wink | Kind::Wire | Kind::Dark);
                 let mut x = a.x + 12.0;
                 let mut cell = || {
                     x += 66.0;
@@ -1071,9 +1123,11 @@ impl Builder {
             ui.field(Area::new(x, a.y + 28.0, 574.0, 48.0), value, typed(f), Tap::Type(f), self.age);
         }
         let top = a.y + 100.0;
-        let (wide, tall) = (a.w / 5.0, 144.0);
-        for (b, biome) in BIOMES.iter().enumerate() {
-            let s = Area::new(a.x + (b % 5) as f32 * wide, top + (b / 5) as f32 * (tall + 10.0), wide - 10.0, tall);
+        // Two rows, however many there are.
+        let across = on_offer().len().div_ceil(2);
+        let (wide, tall) = (a.w / across as f32, 144.0);
+        for (b, biome) in on_offer().iter().enumerate() {
+            let s = Area::new(a.x + (b % across) as f32 * wide, top + (b / across) as f32 * (tall + 10.0), wide - 10.0, tall);
             let on = b == self.plan.biome;
             ui.frame(s, Tap::Biome(b), "", if on { Look::On } else { Look::Rest });
             window_on(ui.c, ui.art, b, Area::new(s.x + 5.0, s.y + 5.0, s.w - 10.0, s.h - 40.0));

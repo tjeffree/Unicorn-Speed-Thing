@@ -1,5 +1,6 @@
 //! The game around the levels: story, menus, records and drawing.
 
+pub mod aloft;
 pub mod app;
 pub mod biome;
 pub mod blocks;
@@ -12,6 +13,7 @@ pub mod gifts;
 pub mod hud;
 pub mod map;
 pub mod menu;
+pub mod nightsky;
 pub mod outro;
 pub mod pages;
 pub mod photo;
@@ -41,4 +43,13 @@ pub fn levels() -> Result<Vec<Arc<Level>>, String> {
 /// Every course of the carnival, in order.
 pub fn courses() -> Result<Vec<Arc<Level>>, String> {
     read("courses/")
+}
+
+/// Whether the night sky is in this build: see `[features]` in `Cargo.toml`. Without it there are no levels of it, so its page
+/// never opens, and the level builder neither has its parts and places nor takes a level that has any.
+pub const HAS_SKY: bool = cfg!(feature = "sky");
+
+/// Every level of the night sky, in order. None if it is not in this build.
+pub fn stars() -> Result<Vec<Arc<Level>>, String> {
+    read("sky/")
 }

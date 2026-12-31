@@ -149,7 +149,7 @@ fn story_run(downs: usize, hp: i32, choices: &[usize], style: Style) -> Player {
         }
     }
     assert_eq!(p.app.page, Page::Complete);
-    let all = p.app.levels().iter().filter(|l| !l.is_course()).count();
+    let all = p.app.levels().iter().filter(|l| !l.is_course() && !l.is_star()).count();
     assert_eq!(seen, (1..=all).collect::<Vec<_>>());
     assert_eq!(told, GIFTS_BEFORE);
     assert!(!watched || outro > 700, "the outro was over in {outro} frames");
@@ -449,6 +449,112 @@ fn the_full_show_can_be_put_aside_and_is_shown_again_at_the_end() {
         }
     }
     let all: Vec<String> = (2..=16).map(|n| format!("c{n:02}")).collect();
+    assert_eq!(seen, all);
+    assert_eq!(p.app.page, Page::Outro);
+    skip_outro(&mut p);
+    p.tap(K::Enter);
+    assert_ne!(p.app.page, Page::Complete, "there is a way on");
+}
+
+/// Those of somebody who has finished the carnival as well, and some of the sky.
+fn after_the_carnival(name: &str, stars: &[usize]) -> Saves {
+    let saves = Saves::after_the_story(name, &(1..=16).collect::<Vec<_>>());
+    let mut records = saves.shelf().records();
+    for s in stars {
+        records.submit(&format!("s{s:02}"), 9000);
+    }
+    saves.shelf().keep_records(&records);
+    saves
+}
+
+#[cfg(feature = "sky")]
+#[test]
+fn the_sky_opens_after_the_finale_and_constellation_by_constellation() {
+    let saves = Saves::after_the_story("no-sky", &(1..=15).collect::<Vec<_>>());
+    let mut p = saves.player();
+    assert!(p.app.carnival_is_open() && !p.app.sky_is_open(), "the finale is still to come");
+    (0..3).for_each(|_| p.tap(K::ArrowDown));
+    p.tap(K::Enter);
+    assert_eq!(p.app.page, Page::Workshop, "nothing about a sky in the menu yet");
+
+    let saves = after_the_carnival("sky", &[2]);
+    let mut p = saves.player();
+    assert!(p.app.sky_is_open());
+    (0..3).for_each(|_| p.tap(K::ArrowDown));
+    p.tap(K::Enter);
+    assert_eq!(p.app.page, Page::Sky);
+    p.tap(K::Enter);
+    assert_eq!((p.app.page, p.id().as_str()), (Page::Level, "s01"));
+    p.app.settings.slow_finish = false;
+    let first = p.app.levels().iter().position(|l| l.id == "s01").unwrap();
+    assert!(p.app.levels()[first - 1].is_course());
+    play_by_hand(&mut p, first, Style::Fast);
+    p.wait(1000);
+    assert_eq!(p.app.play().unwrap().sim.outcome, Outcome::Finished);
+    p.tap(K::Escape);
+    assert_eq!(p.app.page, Page::Sky, "back to the map");
+    // Two of the Horseshoe are finished, so the Kite is out, and the Hare is not.
+    let is_there = |p: &mut Player, id: &str| {
+        p.app.open(Page::Sky);
+        p.frame(16, &[]);
+        let i = p.app.levels().iter().position(|l| l.id == id).unwrap();
+        p.app.may_play(i)
+    };
+    assert!(is_there(&mut p, "s05") && is_there(&mut p, "s08") && !is_there(&mut p, "s09"));
+}
+
+/// Not even to somebody who has been up there with another build, and whose times are all still in the records.
+#[cfg(not(feature = "sky"))]
+#[test]
+fn without_the_sky_nothing_is_said_of_it() {
+    let saves = after_the_carnival("sky-to-come", &(1..=36).collect::<Vec<_>>());
+    let mut p = saves.player();
+    assert!(p.app.carnival_is_open() && !p.app.sky_is_open());
+    assert!(p.app.levels().iter().all(|l| !l.is_star()) && p.app.levels().last().is_some_and(|l| l.id == "c16"));
+    (0..3).for_each(|_| p.tap(K::ArrowDown));
+    p.tap(K::Enter);
+    assert_eq!(p.app.page, Page::Workshop, "the menu goes from the carnival to the level builder");
+    for page in ["sky", "sky-outro", "sky-complete", "sky-full"] {
+        assert!(p.app.show(page, p.now).is_err(), "{page}");
+    }
+    // Another day the times are still there.
+    let records = saves.shelf().records();
+    assert!((1..=36).all(|s| records.best(&format!("s{s:02}")).is_some()));
+}
+
+#[cfg(feature = "sky")]
+#[test]
+fn the_whole_sky_can_be_put_aside_and_is_shown_again_at_the_end() {
+    let saves = after_the_carnival("whole-sky", &(1..=36).collect::<Vec<_>>());
+    let mut p = saves.player();
+    p.app.settings.slow_finish = false;
+    p.app.begin_whole(unicorn::game::save::Which::Sky, p.now);
+    p.frame(16, &[]);
+    assert_eq!((p.app.page, p.id().as_str()), (Page::Level, "s01"));
+    let first = p.level() - 1;
+    play_by_hand(&mut p, first, Style::Fast);
+    p.wait(1600);
+    assert_eq!(p.id(), "s02");
+    let runs = p.app.runs();
+    assert!(runs.open.is_none() && runs.show.is_none() && runs.sky.as_ref().is_some_and(|s| s.legs.len() == 1), "it touches no other run");
+
+    // The game is closed, and another day it carries on.
+    let mut p = saves.player();
+    p.app.autoplay = Some(Style::Fast);
+    p.app.carry_on_with(unicorn::game::save::Which::Sky, p.now);
+    p.frame(16, &[]);
+    let mut seen = vec![p.id()];
+    let mut frames = 0;
+    while p.app.page == Page::Level {
+        p.frame(60, &[]);
+        frames += 1;
+        assert!(frames < 1500, "the bot cannot get past {}", p.id());
+        if p.app.page == Page::Level && seen.last() != Some(&p.id()) {
+            seen.push(p.id());
+            frames = 0;
+        }
+    }
+    let all: Vec<String> = (2..=36).map(|n| format!("s{n:02}")).collect();
     assert_eq!(seen, all);
     assert_eq!(p.app.page, Page::Outro);
     skip_outro(&mut p);

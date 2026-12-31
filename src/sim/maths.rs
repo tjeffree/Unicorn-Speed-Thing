@@ -47,7 +47,7 @@ mod tests {
     /// Everything the rules are made of, read as text. What is only for bots and tools may do as it likes.
     #[test]
     fn the_rules_use_no_others() {
-        for file in ["body.rs", "collide.rs", "finish.rs", "gadgets.rs", "level.rs", "mod.rs", "mods.rs", "player.rs", "player/tricks.rs", "tape.rs"] {
+        for file in ["body.rs", "collide.rs", "finish.rs", "gadgets.rs", "level.rs", "mod.rs", "mods.rs", "player.rs", "player/sky.rs", "player/tricks.rs", "tape.rs"] {
             let text = std::fs::read_to_string(format!("src/sim/{file}")).unwrap();
             let rules = text.split("#[cfg(test)]").next().unwrap();
             for f in ["sin", "cos", "tan", "sin_cos", "asin", "acos", "atan", "atan2", "powf", "powi", "exp", "exp2", "ln", "log", "log2", "log10", "hypot", "cbrt", "sinh", "cosh", "tanh", "mul_add"] {

@@ -1,9 +1,15 @@
 [package]
 name = "unicorn"
-version = "1.2.0"
+version = "1.3.0"
 edition = "2024"
 default-run = "unicorn"
 description = "Unicorn Speed Thing - a momentum platformer for speedrunners, on a purpose-built Rust engine"
+
+[features]
+# The Night Sky: its levels, its page and its parts in the level builder. It is in every build made here, and in no release
+# yet: tools/publish.sh turns it off in what it sends to GitHub. To see what a release is like, add --no-default-features.
+default = []
+sky = []
 
 [dependencies]
 # Windowing + GPU
@@ -27,6 +33,8 @@ env_logger = "0.11.13"
 gilrs = "0.11.2"
 # Audio device output
 cpal = "0.18.2"
+# Recordings for the menus, which are Ogg Vorbis
+lewton = "0.10.2"
 
 # Dependencies are optimised even in dev builds, so tests that play whole levels stay quick.
 [profile.dev]

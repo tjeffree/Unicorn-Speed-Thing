@@ -1,32 +1,18 @@
-## New in 1.2.0: groups of levels
+## New in 1.3.0: music in the menus
 
-![Drawing a snowy level while a unicorn tries it out](https://raw.githubusercontent.com/tjeffree/Unicorn-Speed-Thing/v1.2.0/screenshots/builder.png)
+The title screen and the menus used to be silent. Now they have three tunes, one after another:
 
-Levels you have made or been sent can now be put together in a group.
+- *Eight Notes*, the game's own tune, in a new recording
+- *Starlight* and *Meadow*, which are new
 
-- *Play all* plays a group from one end to the other, with one clock for all of it. You can stop half way and go on another
-  day. At the end you see the whole run again, and your best time is kept.
-- A group can be shared as one code, or as a file if the code is too long for a chat. Whoever gets it pastes the code, or
-  drops the file on the window of the game.
-- Only levels that you have finished are shared, and the game checks every level that comes in, as it does for a single one.
-- Give a group a name if you like, and put its levels in any order.
+The music fades out when you go into a level, and carries on from the same place when you come back. The levels still have
+their own band, which plays live and follows how you are doing.
 
-### Also new in the level builder
+*Song* in the settings shows what is playing, and changing it skips to the next one. *Music* sets how loud it is, here and in
+the levels.
 
-- You decide how many hearts everybody gets on your level, from 1 to 10.
-- Rock, wood and bedrock can be drawn with small ramps. Press R, or the button under the brush, and every step of one block
-  gets a ramp as you draw.
-- You can play or edit a level straight from the list. Point at it and click, or press P or E. On a controller it is Y or X.
-- The buttons are tidier. *Play* and *Edit* come first, and the rest are small pictures, sorted by what they are for.
-
-### And in the rest of the game
-
-- There is a splash screen while the game starts, in place of a white box.
-- The top left corner only shows your hearts now. Blink is over your unicorn's head, as it was.
-- Left and right in the menus stay in the same row if they can.
-- Slopes on thin ground no longer have a dark band under them.
-
-Codes from 1.1.0 still work. Codes for groups, and for levels with more or fewer than five hearts, need this version.
+The download is about 5 MB bigger because of the recordings. Nothing else has changed: your times still count, and so do all
+the codes for levels and groups.
 
 ## Installing
 

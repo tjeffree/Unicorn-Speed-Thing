@@ -253,6 +253,40 @@ fn it_goes_up_on_balloons_and_air() {
     run(&level, 30).finished(14.0).unhurt();
 }
 
+#[test]
+fn it_takes_a_kicker_and_a_wire() {
+    // Too far to jump, and a kicker behind it that throws just far enough.
+    let level = small("size 60 30\nspawn 20 16\ngoal 40 18\nrock 4 16 20 2\nrock 0 4 4 14\nkicker 4 10 right 6\nrock 12 0 2 12\nrock 33 18 27 2");
+    run(&level, 40).finished(20.0).unhurt();
+    let level = small("size 80 40\nspawn 3 10\ngoal 60 26\nrock 0 10 12 2\nwire 12.5 8.8 44 22\nrock 48 26 32 2");
+    let ran = run(&level, 30).finished(12.0).unhurt();
+    assert!(ran.happened(|e| matches!(e, Event::Hook(_))));
+    let level = small("size 60 40\nspawn 3 34\ngoal 40 12\nrock 0 34 30 6\nwire 12 32 34 8 gold\nwood 34 12 26 1");
+    let ran = run(&level, 30).finished(12.0).unhurt();
+    assert!(ran.happened(|e| matches!(e, Event::Hook(_))));
+}
+
+#[test]
+fn it_finds_every_firefly_before_the_goal() {
+    let level = small("size 80 24\nspawn 30 16\ngoal 34 16\nrock 0 16 80 8\nfirefly 60 14\nfirefly 8 15\nfirefly 72 13");
+    let ran = run(&level, 60).finished(40.0).unhurt();
+    assert_eq!(ran.events.iter().filter(|e| matches!(e, Event::Firefly(_))).count(), 3);
+}
+
+#[test]
+fn it_blinks_to_change_the_time_of_day() {
+    // A bridge that is only there by night, and a wall that is only there by day.
+    let level = small("size 70 30\nspawn 3 18\ngoal 60 18\nrock 0 18 20 12\nnight 20 18 14 1\nrock 34 18 36 12");
+    let ran = run(&level, 60).finished(25.0).unhurt();
+    assert!(ran.happened(|e| matches!(e, Event::Blink { .. })) && ran.sim.gadgets.night);
+}
+
+#[test]
+fn it_gets_away_from_the_dark() {
+    let level = small("size 140 20\nspawn 14 14\ngoal 130 14\nrock 0 14 140 6\nrock 40 13 1 1\nrock 70 12 2 2\ndark right 5 2");
+    run(&level, 40).finished(24.0).unhurt();
+}
+
 /// It stops in good time where there is no way, whatever is the matter, and stands still.
 #[test]
 fn it_gives_up_where_there_is_no_way() {

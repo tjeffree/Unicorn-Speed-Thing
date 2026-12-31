@@ -34,6 +34,7 @@ pub fn draw(level: &Level, spots: &[V2], routes: &[(&[V2], [u8; 3])], path: &std
                     Material::Rainbow => [90, 120, 220],
                     Material::Rubber => [255, 120, 190],
                     Material::Bedrock => [20, 110, 120],
+                    Material::Cloud => [168, 140, 236],
                 };
                 fill(x as f64, y as f64, 1.0, 1.0, colour);
             }
@@ -73,6 +74,28 @@ pub fn draw(level: &Level, spots: &[V2], routes: &[(&[V2], [u8; 3])], path: &std
         fill(c.x as f64, c.y as f64, 1.0, 1.0, [40, 40, 50]);
         let way = pointing(c.angle);
         (2..12).for_each(|i| fill(c.x as f64 + 0.4 + way.x * i as f64 * 0.2, c.y as f64 + 0.4 + way.y * i as f64 * 0.2, 0.2, 0.2, [40, 40, 50]));
+    }
+    for k in &level.kickers {
+        fill(k.x as f64 + if k.left { 0.55 } else { 0.0 }, k.y as f64, 0.45, k.h as f64, [40, 200, 200]);
+    }
+    for w in &level.winks {
+        let c = if w.night { [120, 100, 200] } else { [240, 200, 110] };
+        for (x, y) in (0..w.w * 4).flat_map(|x| (0..w.h * 4).map(move |y| (x, y))) {
+            if (x + y) % 2 == 0 || x == 0 || y == 0 || x == w.w * 4 - 1 || y == w.h * 4 - 1 {
+                fill(w.x as f64 + x as f64 * 0.25, w.y as f64 + y as f64 * 0.25, 0.25, 0.25, c);
+            }
+        }
+    }
+    for w in &level.wires {
+        let ((x, y), (dx, dy)) = (w.from, (w.to.0 - w.from.0, w.to.1 - w.from.1));
+        let n = (dx.hypot(dy) * PX as f64) as i32;
+        for k in 0..=n {
+            let t = k as f64 / n as f64;
+            fill(x + 0.5 + dx * t, y + 0.5 + dy * t, 0.2, 0.2, if w.gold { [230, 170, 30] } else { [90, 90, 110] });
+        }
+    }
+    for (x, y) in &level.fireflies {
+        fill(*x + 0.1, *y + 0.1, 0.8, 0.8, [60, 200, 90]);
     }
     fill(level.goal.0 as f64 - 0.5, level.goal.1 as f64 - 1.8, 2.0, 1.6, [250, 200, 40]);
     for s in spots {

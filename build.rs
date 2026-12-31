@@ -19,10 +19,14 @@ fn main() {
     walk(&root, &mut files);
     let mut list: Vec<(String, PathBuf)> = files
         .into_iter()
-        .filter(|p| p.extension().is_some_and(|e| ["png", "wav", "ttf", "json", "lvl", "song"].iter().any(|k| e == *k)))
+        .filter(|p| p.extension().is_some_and(|e| ["png", "wav", "ogg", "ttf", "json", "lvl", "song"].iter().any(|k| e == *k)))
         .map(|p| (p.strip_prefix(&root).unwrap().to_str().unwrap().replace('\\', "/"), p))
         .collect();
     list.sort();
+    // See `[features]` in Cargo.toml.
+    if env::var_os("CARGO_FEATURE_SKY").is_none() {
+        list.retain(|f| !f.0.starts_with("sky/"));
+    }
     let mut out = String::from("static FILES: &[(&str, &[u8])] = &[\n");
     for (name, path) in &list {
         out += &format!("    ({name:?}, include_bytes!({:?})),\n", path.to_str().unwrap());

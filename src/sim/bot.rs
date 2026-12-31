@@ -8,6 +8,7 @@
 use super::collide::RayHit;
 use super::level::{Blow, How, Level, Material, TILE};
 use super::mods::Mods;
+use super::player::Hold;
 use super::runner::Runner;
 use super::tape::Tape;
 use super::{Controls, Outcome, PLAY_RATE, Sim, V2};
@@ -56,6 +57,10 @@ pub struct Bot {
     look: f64,
     /// How many ticks ahead it looks for a step to jump.
     reach: f64,
+    /// Unsteady hands: a number to roll dice with, and about how many seconds it is early or late with everything.
+    hands: Option<(u32, f64)>,
+    /// How early or late it is with the line of the script it is at, once that is decided.
+    off: Option<f64>,
 }
 
 /// Shorthand for the launches every fast line is built from.
@@ -92,7 +97,7 @@ pub fn run(level: &Arc<Level>, style: Style, hp: i32, mods: &Mods, limit: u32, m
 }
 
 fn stuck(sim: &Sim) -> bool {
-    sim.player.body.vel == V2::ZERO && !sim.player.body.on_floor
+    sim.player.body.vel == V2::ZERO && !sim.player.body.on_floor || sim.player.hold == Hold::Ground
 }
 
 /// How far behind the start a wall may be to go back to, in tiles, and how high it has to be to be hit in a jump.
@@ -172,6 +177,14 @@ impl Bot {
     /// One that plays a script written in the words of a fast line.
     pub fn scripted<'a>(lines: impl Iterator<Item = &'a str>) -> Self {
         Self::with(lines.flat_map(expand).collect(), Style::Fast)
+    }
+
+    /// Gives it unsteady hands: it does everything about so many seconds early or late, but sees where that got it, and
+    /// goes by that from there on. A recording played with every press off, as [`super::review::shake`] does it, drifts
+    /// further and further from where it was made, and nobody plays like that. No two seeds go the same way.
+    pub fn unsteady(mut self, seed: u32, seconds: f64) -> Self {
+        self.hands = Some((seed.wrapping_mul(0xC2B2_AE35) ^ 0x2545_F491, seconds));
+        self
     }
 
     /// One that plays a recording.
@@ -277,7 +290,19 @@ impl Bot {
             auto: false,
             look: 3.0,
             reach: 9.5,
+            hands: None,
+            off: None,
         }
+    }
+
+    /// How many seconds too late it does what the script says next, or too early if it is less than nothing.
+    fn slip(&mut self) -> f64 {
+        let Some((seed, seconds)) = &mut self.hands else { return 0.0 };
+        *self.off.get_or_insert_with(|| {
+            // Near enough to a bell curve.
+            let sum: f32 = (0..6).map(|_| crate::chance::roll(seed) - 0.5).sum();
+            sum as f64 * 1.41 * *seconds
+        })
     }
 
     /// How far through the `[fast]` script it is.
@@ -602,7 +627,11 @@ impl Bot {
             let op = words.next().unwrap_or("");
             let arg = words.next().unwrap_or("");
             let on = arg == "on";
-            let ticks = arg.parse::<i32>().unwrap_or(0);
+            let slip = self.slip();
+            let ticks = match arg.parse::<i32>().unwrap_or(0) {
+                n if n > 1 => (n + (slip * 60.0).round() as i32).max(1),
+                n => n,
+            };
             match op {
                 "auto" => {
                     self.auto = on;
@@ -630,20 +659,31 @@ impl Bot {
                     self.wait_until = 0;
                 }
                 "until" => {
-                    if !line.split_whitespace().skip(1).all(|t| holds(sim, t)) {
+                    // What is seen coming can be too early as well. What just happens can only be noticed late.
+                    if self.wait_until == 0 {
+                        if !line.split_whitespace().skip(1).all(|t| holds(sim, t, slip)) {
+                            return;
+                        }
+                        let seen = line.contains(['<', '>']);
+                        self.wait_until = self.tick + if seen { 0 } else { (slip.max(0.0) * 60.0).round() as i32 };
+                    }
+                    if self.tick < self.wait_until {
                         return;
                     }
+                    self.wait_until = 0;
                 }
                 other => {
                     log::warn!("level {}: unknown fast-line command '{other}'", sim.level.id);
                 }
             }
             self.line += 1;
+            self.off = None;
         }
     }
 }
 
-fn holds(sim: &Sim, test: &str) -> bool {
+/// Whether something in a script is so, for somebody who is `slip` seconds late with it.
+fn holds(sim: &Sim, test: &str, slip: f64) -> bool {
     let p = &sim.player.body;
     match test {
         "floor" => p.on_floor,
@@ -655,15 +695,22 @@ fn holds(sim: &Sim, test: &str) -> bool {
         "loaded" => sim.player.loaded().is_some(),
         "ready" => sim.player.loaded().is_some_and(|b| b.ready()),
         "ripe" => sim.player.swing().is_some_and(|s| s.ripe()),
+        "riding" => sim.player.slide().is_some(),
+        "night" => sim.gadgets.night,
+        "day" => !sim.gadgets.night,
+        "blink" => sim.player.blink_cooldown_left() <= 0.0 && !sim.player.air_blink_used(),
+        "lit" => sim.gadgets.lit(),
         _ => {
             let (what, n) = test.split_at(test.find(['<', '>']).unwrap_or(test.len()));
             let v = match what {
-                "x" => p.pos.x / TILE,
+                "x" => (p.pos.x - p.vel.x * slip) / TILE,
                 "vx" => p.vel.x,
                 "vy" => p.vel.y,
                 // Of a swing, from straight down.
-                "angle" => sim.player.swing().map_or(0.0, |s| s.angle.to_degrees()),
-                _ => p.pos.y / TILE,
+                "angle" => sim.player.swing().map_or(0.0, |s| (s.angle - s.speed / s.rope * slip).to_degrees()),
+                // Fireflies found so far.
+                "got" => sim.gadgets.fireflies.iter().filter(|f| f.got.is_some()).count() as f64,
+                _ => (p.pos.y - p.vel.y * slip) / TILE,
             };
             let over = n.starts_with('>');
             let n: f64 = n.trim_start_matches(['<', '>', '=']).parse().unwrap_or(0.0);

@@ -4,7 +4,7 @@
 //! Times are in ticks of the original 60 a second, and scaled by the [`Rate`]. Where there are two of something,
 //! the second is for the easiest difficulty.
 
-use super::collide::{Rect, Solid};
+use super::collide::{MARGIN, Rect, Solid};
 use super::level::{Blow, Level, Material, TILE, Wind};
 use super::mods::{Change, Source, Stat, StatMod};
 use super::player::{GOLD_SHOT, GRAVITY, HANGS_BY, Hold, LOW_JUMP_GRAVITY, Loaded, Player, Rate, SHOT, rising};
@@ -58,6 +58,11 @@ const PAPER_MOST: f64 = 700.0;
 /// Air either side of a sheet of paper, within its tile.
 /// How close to thorns counts as daring.
 const DARING: f64 = 46.0;
+const KICKER_DEEP: f64 = 26.0;
+/// How close to the horn a wire has to be to catch it, and how far away it has to have been.
+const WIRE_REACH: f64 = 18.0;
+const WIRE_LEAVE: f64 = 44.0;
+const FIREFLY_RADIUS: f64 = 44.0;
 
 #[derive(Debug, Clone)]
 pub struct Anemone {
@@ -197,6 +202,73 @@ pub struct Boost {
     pub taken: bool,
 }
 
+/// A spring on a wall. Whatever touches it is thrown sideways, always just as hard.
+#[derive(Debug, Clone)]
+pub struct Kicker {
+    /// The upper corner of its place, away from the wall for one that throws left.
+    pub at: V2,
+    pub tiles: i32,
+    pub left: bool,
+    cooldown: u32,
+}
+
+impl Kicker {
+    pub fn squashed(&self) -> bool {
+        self.cooldown > 0
+    }
+
+    /// What has to be touched.
+    pub fn pad(&self) -> Rect {
+        let x = if self.left { self.at.x + TILE - KICKER_DEEP } else { self.at.x };
+        Rect::new(x, self.at.y + 4.0, KICKER_DEEP, self.tiles as f64 * TILE - 8.0)
+    }
+}
+
+/// A wire between two places. The horn hooks on by itself, and not again until it has been away.
+#[derive(Debug, Clone)]
+pub struct Wire {
+    pub from: V2,
+    pub to: V2,
+    pub gold: bool,
+    pub waiting: bool,
+}
+
+/// A block that is only there by day, or only by night.
+#[derive(Debug, Clone)]
+pub struct Wink {
+    pub rect: Rect,
+    pub night: bool,
+    solid: usize,
+    pub there: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct Firefly {
+    pub at: V2,
+    /// The tick it was touched, if it has been.
+    pub got: Option<u32>,
+}
+
+/// The edge of what comes after the unicorn, and where it is now, in pixels.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Dark {
+    pub way: Blow,
+    pub speed: f64,
+    from: f64,
+    pub edge: f64,
+}
+
+impl Dark {
+    /// How far a body is from it. Less than nothing is inside.
+    pub fn gap(&self, body: &Rect) -> f64 {
+        match self.way {
+            Blow::Right => body.max.x - self.edge,
+            Blow::Left => self.edge - body.min.x,
+            Blow::Up => self.edge - body.min.y,
+        }
+    }
+}
+
 fn near_pool(level: &Level, body: &Rect) -> bool {
     let (a, b) = ((body.min / TILE).floor(), (body.max / TILE).floor());
     let mut cells = (a.y as i32..=b.y as i32).flat_map(|y| (a.x as i32..=b.x as i32).map(move |x| (x, y)));
@@ -234,6 +306,15 @@ pub struct Gadgets {
     pub cannons: Vec<Cannon>,
     pub balloons: Vec<Balloon>,
     pub papers: Vec<Paper>,
+    pub kickers: Vec<Kicker>,
+    pub wires: Vec<Wire>,
+    pub winks: Vec<Wink>,
+    /// Whether it is night, which goes for all the winking blocks.
+    pub night: bool,
+    /// Ticks since that last changed.
+    pub since_wink: u32,
+    pub fireflies: Vec<Firefly>,
+    pub dark: Option<Dark>,
     /// Ticks until the chimes fall silent.
     ringing: f64,
     rate: Rate,
@@ -311,11 +392,30 @@ impl Gadgets {
                 Paper { rect, speed: p.speed, solid: add(rect, true, false, false), flat: p.w > p.h, rips: 0, torn: false }
             })
             .collect();
+        let winks: Vec<Wink> = level
+            .winks
+            .iter()
+            .map(|w| {
+                let rect = Rect { min: px(w.x, w.y), max: px(w.x + w.w, w.y + w.h) };
+                Wink { rect, night: w.night, solid: add(rect, !w.night, false, true), there: !w.night }
+            })
+            .collect();
         let middle = |x: f64, y: f64| V2::new(x * TILE + 32.0, y * TILE + 32.0);
         for p in &papers {
             solids[p.solid].paper = true;
         }
         let g = Gadgets {
+            kickers: level.kickers.iter().map(|k| Kicker { at: px(k.x, k.y), tiles: k.h, left: k.left, cooldown: 0 }).collect(),
+            wires: level
+                .wires
+                .iter()
+                .map(|w| Wire { from: middle(w.from.0, w.from.1), to: middle(w.to.0, w.to.1), gold: w.gold, waiting: true })
+                .collect(),
+            winks,
+            night: false,
+            since_wink: u32::MAX / 2,
+            fireflies: level.fireflies.iter().map(|(x, y)| Firefly { at: middle(*x, *y), got: None }).collect(),
+            dark: level.dark.map(|d| Dark { way: d.way, speed: d.speed * TILE, from: d.from * TILE, edge: d.from * TILE }),
             papers,
             lanterns: level.swings.iter().map(|s| Lantern { at: middle(s.x, s.y), ring: s.rope * TILE, gold: s.gold, waiting: true, closing: 0.0 }).collect(),
             cannons: level
@@ -414,6 +514,24 @@ impl Gadgets {
         unchanged(&mut self.lanterns, &old.lanterns, |a, b| (a.at, a.ring, a.gold) == (b.at, b.ring, b.gold), |n, o| *n = o.clone());
         unchanged(&mut self.cannons, &old.cannons, |a, b| a.what == b.what, |n, o| *n = o.clone());
         unchanged(&mut self.balloons, &old.balloons, |a, b| (a.at, a.up) == (b.at, b.up), |n, o| *n = o.clone());
+        unchanged(&mut self.kickers, &old.kickers, |a, b| (a.at, a.tiles, a.left) == (b.at, b.tiles, b.left), |n, o| *n = o.clone());
+        unchanged(&mut self.wires, &old.wires, |a, b| (a.from, a.to, a.gold) == (b.from, b.to, b.gold), |n, o| *n = o.clone());
+        unchanged(&mut self.fireflies, &old.fireflies, |a, b| a.at == b.at, |n, o| *n = o.clone());
+        (self.night, self.since_wink) = (old.night, old.since_wink);
+        for w in &mut self.winks {
+            // One that is new goes by the hour. If somebody is in it, that is seen to at the next tick.
+            w.there = w.night == self.night;
+            solids[w.solid].on = w.there;
+        }
+        unchanged(&mut self.winks, &old.winks, |a, b| (a.rect, a.night) == (b.rect, b.night), |n, o| {
+            n.there = o.there;
+            solids[n.solid].on = old_solids[o.solid].on;
+        });
+        if let (Some(n), Some(o)) = (&mut self.dark, &old.dark) {
+            if (n.way, n.speed, n.from) == (o.way, o.speed, o.from) {
+                n.edge = o.edge;
+            }
+        }
     }
 
     /// Ticks of the original 60 a second until the chimes fall silent.
@@ -520,6 +638,17 @@ impl Gadgets {
             events.push(Event::Spring);
         }
 
+        for k in &mut self.kickers {
+            k.cooldown = k.cooldown.saturating_sub(1);
+            let dir = if k.left { -1.0 } else { 1.0 };
+            if k.cooldown > 8 * sub || p.hold != Hold::Free || p.body.vel.x * dir > 40.0 || !k.pad().overlaps(&p.rect()) {
+                continue;
+            }
+            p.kicked(dir, c);
+            k.cooldown = 16 * sub;
+            events.push(Event::Kicked { at: k.pad().centre(), left: k.left });
+        }
+
         let (holds, gone) = (p.mods.pick(CRUMBLE_HOLD), p.mods.pick(CRUMBLE_GONE));
         for k in &mut self.crumbles {
             let body = p.rect();
@@ -557,6 +686,7 @@ impl Gadgets {
         }
 
         self.ring(solids, p, events);
+        self.show_winks(solids, p);
         self.tear(solids, p, events);
         self.foresee(p, c);
         if p.launched() && p.mods.stat(Stat::Daring, 0.0) > 0.0 {
@@ -566,8 +696,38 @@ impl Gadgets {
             }
         }
 
+        if let Some(d) = &mut self.dark {
+            let far = d.speed * self.rate.dt();
+            d.edge += if d.way == Blow::Right { far } else { -far };
+        }
         self.tick += 1;
         damage
+    }
+
+    /// Whether the goal is open, which it is once every firefly has been found.
+    pub fn lit(&self) -> bool {
+        self.fireflies.iter().all(|f| f.got.is_some())
+    }
+
+    /// Whether the dark has caught up with somebody. Most of the body has to be in it, for its edge is not sharp.
+    pub fn swallows(&self, body: &Rect) -> bool {
+        self.dark.is_some_and(|d| d.gap(body) < 14.0)
+    }
+
+    /// Makes the blocks solid that belong to this time of day, and none of the others. Like chimes they never turn solid
+    /// around somebody, but unlike chimes they do under somebody's hooves: whoever swaps one floor for the next stays up.
+    fn show_winks(&mut self, solids: &mut [Solid], p: &Player) {
+        if self.winks.is_empty() {
+            return;
+        }
+        self.since_wink = self.since_wink.saturating_add(1);
+        let body = p.rect();
+        for w in &mut self.winks {
+            let solid = &mut solids[w.solid];
+            let clear = body.max.y <= w.rect.min.y + MARGIN || !w.rect.grow(2.0).overlaps(&body);
+            w.there = w.night == self.night && (w.there || clear);
+            solid.on = w.there;
+        }
     }
 
     /// Bells and chimes. Any touch will do: head, horn, side or hooves.
@@ -681,6 +841,20 @@ impl Gadgets {
                 p.hook(l.at, l.gold, events);
             }
         }
+        for w in &mut self.wires {
+            let (horn, along) = (p.body.pos + HANGS_BY, (w.to - w.from).normalize());
+            let long = (w.to - w.from).length();
+            // How far along the wire a place is, and how far below it.
+            let place = |at: V2| ((at - w.from).dot(along), (at - w.from).dot(V2::new(-along.y, along.x)));
+            let (now, was) = (place(horn), place(horn - p.body.vel * dt));
+            let beside = now.0 < -WIRE_LEAVE || now.0 > long + WIRE_LEAVE;
+            w.waiting |= (now.1.abs() > WIRE_LEAVE || beside) && p.slide().is_none();
+            let meets = now.1.abs() <= WIRE_REACH || now.1 * was.1 < 0.0;
+            if w.waiting && meets && (0.0..=long).contains(&now.0) && p.hold == Hold::Free && !p.body.on_floor && !c.down {
+                w.waiting = false;
+                p.hook_wire(w.from, w.to, w.gold, now.0, events);
+            }
+        }
         for k in &mut self.cannons {
             let near = within(k.what.at, CANNON_RADIUS, &body);
             k.waiting |= !near;
@@ -692,9 +866,19 @@ impl Gadgets {
     }
 
     /// Pick-ups touched after moving.
-    pub fn collect(&mut self, p: &mut Player, c: &Controls, events: &mut Vec<Event>) {
+    pub fn collect(&mut self, solids: &mut [Solid], p: &mut Player, c: &Controls, events: &mut Vec<Event>) {
         self.catch(p, c, events);
+        if !self.winks.is_empty() && events.iter().any(|e| matches!(e, Event::Blink { .. })) {
+            (self.night, self.since_wink) = (!self.night, 0);
+            self.show_winks(solids, p);
+        }
         let body = p.rect();
+        for f in self.fireflies.iter_mut().filter(|f| f.got.is_none()) {
+            if within(f.at, FIREFLY_RADIUS, &body) {
+                f.got = Some(self.tick);
+                events.push(Event::Firefly(f.at));
+            }
+        }
         for s in &mut self.sparkles {
             if s.away > 0 {
                 s.away -= 1;

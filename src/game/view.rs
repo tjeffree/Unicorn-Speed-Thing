@@ -125,16 +125,16 @@ impl Scenery {
             c.sprite(&s, area.facing(flip), Colour::WHITE);
         }
         if let Some((_, text)) = &mut far {
-            View { canvas: &mut c, text, art, corner: (0.0, 0.0), span, far: (0.0, 0.0) }.goal(level, 0.0, true);
+            View { canvas: &mut c, text, art, corner: (0.0, 0.0), span, far: (0.0, 0.0) }.goal(level, 0.0, true, true);
         }
         let props = 0..c.quads.len() as u32;
         let sheet = |name: &str| art.get(&format!("biomes/{biome}/terrain_{name}"));
         let (rock, wood, pool) = (sheet("rock"), sheet("wood"), art.get("shared/pool"));
-        let (rubber, bedrock) = (art.get("shared/terrain_rubber"), sheet("bedrock"));
+        let (rubber, bedrock, cloud) = (art.get("shared/terrain_rubber"), sheet("bedrock"), art.get("shared/terrain_cloud"));
         // Only the last biome has any of its own, but in the builder it can be put anywhere.
         let bow = art.get("biomes/rainbow/terrain_rainbow");
         let mut columns = vec![props.end];
-        let inside = if far.is_some() { insides(art, biome) } else { [Colour::WHITE; 6] };
+        let inside = if far.is_some() { insides(art, biome) } else { [Colour::WHITE; 7] };
         let of_sheet = |material: Material, id: u16| {
             let sheet = match material {
                 Material::Rock => rock,
@@ -144,6 +144,7 @@ impl Scenery {
                 Material::Rainbow => bow,
                 Material::Rubber => rubber,
                 Material::Bedrock => bedrock,
+                Material::Cloud => cloud,
             };
             sheet.part(id % 8 * 64, id / 8 * 64, 64, 64)
         };
@@ -183,7 +184,7 @@ impl Scenery {
         if let Some((play, text)) = far {
             let mut v = View { canvas: &mut c, text, art, corner: (0.0, 0.0), span, far: (0.0, 0.0) };
             v.gadgets(play, level, BIOMES[of(level)].thorns, 0.0, 1.0);
-            v.goal(level, 0.0, false);
+            v.goal(level, 0.0, false, true);
         }
         Self { things: start..c.quads.len() as u32, quads: c.quads, props, columns }
     }
@@ -208,11 +209,11 @@ fn other_stones(id: u16, x: i32, y: i32) -> u16 {
 }
 
 /// The colour of the middle of each material, in the order of [`Material`]. Bedrock is rock with stones in it.
-pub fn insides(art: &Art, biome: &str) -> [Colour; 6] {
+pub fn insides(art: &Art, biome: &str) -> [Colour; 7] {
     let middle = |name: &str| art.average(&art.get(name).part(64, 64, 64, 64));
     let ground = |name: &str| middle(&format!("biomes/{biome}/terrain_{name}"));
     let pool = art.average(&art.get("shared/pool").part(0, 0, 64, 64));
-    [ground("rock"), ground("wood"), pool, ground("rock"), middle("shared/terrain_rubber"), ground("rock")]
+    [ground("rock"), ground("wood"), pool, ground("rock"), middle("shared/terrain_rubber"), ground("rock"), middle("shared/terrain_cloud")]
 }
 
 /// A number that looks random and is always the same for the same place in line.
@@ -273,7 +274,8 @@ impl View<'_> {
             self.wind(w, time);
         }
         self.signs(play, &level, sign);
-        self.goal(&level, time, true);
+        let open = play.sim.gadgets.lit();
+        self.goal(&level, time, true, open);
         self.passing(play);
         self.canvas.vivid(true);
         let first = self.canvas.quads.len();
@@ -284,8 +286,9 @@ impl View<'_> {
         play.crowd.draw(self.canvas, play.player_at(t), self.corner, self.span);
         self.gadgets(play, &level, biome.thorns, time, t);
         self.canvas.vivid(true);
-        self.goal(&level, time, false);
+        self.goal(&level, time, false, open);
         self.canvas.vivid(false);
+        self.count_fireflies(play, time);
     }
 
     pub(super) fn air(&mut self, air: &super::biome::Air, time: f32) {
@@ -379,7 +382,10 @@ impl View<'_> {
 
     /// The goal, or the shaft of light over it. The goal keeps perfectly still: its edge is the
     /// finishing line.
-    pub(super) fn goal(&mut self, level: &Level, time: f32, light: bool) {
+    pub(super) fn goal(&mut self, level: &Level, time: f32, light: bool, open: bool) {
+        if light && !open {
+            return;
+        }
         let (x, y) = (level.goal.0 as f32 * TILE + 32.0, level.goal.1 as f32 * TILE - 64.0);
         if light {
             let wave = (time / 2.4 * TAU).sin();
@@ -388,7 +394,9 @@ impl View<'_> {
         } else {
             let s = self.art.get("shared/goal");
             let goal = finish::goal(level);
-            self.put(&s, Area::new(goal.min.x as f32, goal.min.y as f32, finish::GOAL.x as f32, finish::GOAL.y as f32), Colour::WHITE);
+            // While it is shut it is only the shape of a goal.
+            let colour = if open { Colour::WHITE } else { Colour(0.34, 0.34, 0.50, 1.0) };
+            self.put(&s, Area::new(goal.min.x as f32, goal.min.y as f32, finish::GOAL.x as f32, finish::GOAL.y as f32), colour);
         }
     }
 
@@ -415,7 +423,7 @@ impl View<'_> {
                     self.canvas.outline(a, far, 3.0, Colour::hex(0xFFE2A0).fade(0.5 * fade * fade));
                 }
                 // Drawn in front, with the gadgets.
-                Passing::Shards(_) | Passing::Burst(_) | Passing::Scraps(..) | Passing::Smoke(..) | Passing::Boing(..) => {}
+                Passing::Shards(_) | Passing::Burst(_) | Passing::Scraps(..) | Passing::Smoke(..) | Passing::Boing(..) | Passing::Glint(_) => {}
             }
         }
     }
@@ -492,7 +500,9 @@ impl View<'_> {
             }
         }
         self.carnival(play, time, t);
+        self.aloft(play, time, t);
         self.litter(play);
+        self.glints(play);
     }
 
     /// A spike hanging from the ceiling, or the stump of it and the spike on its way down.
@@ -591,17 +601,27 @@ const LAYER_HEIGHT: f32 = 1600.0;
 /// How far down a level goes before the nearest layer runs out.
 pub(super) const BACKDROP_FALL: f32 = (LAYER_HEIGHT - SCREEN.1) / LAYERS[2].2;
 
+/// Lights in the sky, behind all of those, where there are any. The last number is how much of each can be seen.
+const LIGHTS: [(&str, f32, f32, f32); 4] = [("glow_a", 0.03, 0.02, 0.55), ("glow_b", 0.035, 0.023, 0.55), ("glow_c", 0.05, 0.028, 0.55), ("stars", 0.02, 0.015, 1.0)];
+
 /// The sky and the layers in front of it. `corner` may not be further down than [`BACKDROP_FALL`].
 pub fn backdrop(canvas: &mut Canvas, art: &Art, biome: &str, corner: (f32, f32), fade: f32) {
     let tint = Colour::WHITE.fade(fade);
     let sky = art.get(&format!("biomes/{biome}/sky"));
     canvas.sprite(&sky, Area::new(0.0, 0.0, SCREEN.0, SCREEN.1), tint);
-    for (name, across, down) in LAYERS {
-        let s = art.get(&format!("biomes/{biome}/bg_{name}"));
+    let mut layer = |s: Sprite, across: f32, down: f32, tint: Colour| {
         let x = -(corner.0 * across).rem_euclid(s.w());
         let y = -corner.1 * down;
         canvas.sprite(&s, Area::new(x, y, s.w(), s.h()), tint);
         canvas.sprite(&s, Area::new(x + s.w(), y, s.w(), s.h()), tint);
+    };
+    for (name, across, down, seen) in LIGHTS {
+        if let Some(s) = art.find(&format!("biomes/{biome}/bg_{name}")) {
+            layer(s, across, down, tint.fade(seen));
+        }
+    }
+    for (name, across, down) in LAYERS {
+        layer(art.get(&format!("biomes/{biome}/bg_{name}")), across, down, tint);
     }
 }
 

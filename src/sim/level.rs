@@ -22,6 +22,21 @@ pub enum Material {
     Rubber,
     /// Rock in every way but one: nobody can blink through it.
     Bedrock,
+    /// Soft ground. The horn sticks in it on landing, and a launch along it or straight up follows.
+    Cloud,
+}
+
+/// The names of what a slope can be made of, as levels spell them.
+fn slope_material(word: &str) -> Result<Material, String> {
+    Ok(match word {
+        "rock" => Material::Rock,
+        "wood" => Material::Wood,
+        "rainbow" => Material::Rainbow,
+        "rubber" => Material::Rubber,
+        "bedrock" => Material::Bedrock,
+        "cloud" => Material::Cloud,
+        _ => return Err("slopes are rock, wood, rainbow, rubber, bedrock or cloud".into()),
+    })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -122,6 +137,48 @@ impl Paper {
     }
 }
 
+/// A spring on a wall, that throws sideways: the column it is in, its highest row, how many tiles long it is, and
+/// whether it throws to the left. The wall is behind it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Kicker {
+    pub x: i32,
+    pub y: i32,
+    pub h: i32,
+    pub left: bool,
+}
+
+/// A wire to slide along by the horn, between the middles of two tiles. A gold one pulls whoever is on it from the first
+/// to the second.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Wire {
+    pub from: (f64, f64),
+    pub to: (f64, f64),
+    pub gold: bool,
+}
+
+/// A block that is only there by day, or only by night. Every blink turns one into the other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Wink {
+    pub x: i32,
+    pub y: i32,
+    pub w: i32,
+    pub h: i32,
+    pub night: bool,
+}
+
+/// What comes after the unicorn: which way it goes, how many tiles a second, and the column or row its edge starts at.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Dark {
+    pub way: Blow,
+    pub speed: f64,
+    pub from: f64,
+}
+
+/// The dark starts this many tiles behind the unicorn, if a level does not say.
+const DARK_BEHIND: f64 = 12.0;
+/// The hunter has to remember which of them it has.
+pub const MOST_FIREFLIES: usize = 7;
+
 /// How the plants of a level made in the builder are scattered: which way they fell, and how thick they stand, 1 being
 /// as usual.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -184,6 +241,12 @@ pub struct Level {
     pub balloons: Vec<(f64, f64, f64)>,
     pub cannons: Vec<Cannon>,
     pub papers: Vec<Paper>,
+    pub kickers: Vec<Kicker>,
+    pub wires: Vec<Wire>,
+    pub winks: Vec<Wink>,
+    /// The goal is shut until all of these have been touched.
+    pub fireflies: Vec<(f64, f64)>,
+    pub dark: Option<Dark>,
     /// Who made it, if it says.
     pub by: String,
     /// How its plants are scattered. The game's own levels do not say, and theirs stay where they have always been.
@@ -264,10 +327,12 @@ pub fn id_of(file: &str) -> &str {
     file.rsplit('/').next().unwrap_or(file).split('_').next().unwrap_or(file)
 }
 
-/// A level's short name as people type it: 7 is 07, 8b is 08b, and c7 is c07.
+/// A level's short name as people type it: 7 is 07, 8b is 08b, c7 is c07 and s7 is s07.
 pub fn two_digits(id: &str) -> String {
-    if let Some(n) = id.strip_prefix('c') {
-        return format!("c{}", two_digits(n));
+    for set in ["c", "s"] {
+        if let Some(n) = id.strip_prefix(set) {
+            return format!("{set}{}", two_digits(n));
+        }
     }
     let digits = id.trim_end_matches(char::is_alphabetic).len();
     if digits < 2 { format!("0{id}") } else { id.into() }
@@ -352,16 +417,10 @@ impl Level {
             "rainbow" => self.fill(int(0)?, int(1)?, int(2)?, int(3)?, Material::Rainbow)?,
             "rubber" => self.fill(int(0)?, int(1)?, int(2)?, int(3)?, Material::Rubber)?,
             "bedrock" => self.fill(int(0)?, int(1)?, int(2)?, int(3)?, Material::Bedrock)?,
+            "cloud" => self.fill(int(0)?, int(1)?, int(2)?, int(3)?, Material::Cloud)?,
             "cut" => self.cut(int(0)?, int(1)?, int(2)?, int(3)?),
             "up26" | "down26" | "up45" | "down45" => {
-                let material = match a.get(3).copied() {
-                    None | Some("rock") => Material::Rock,
-                    Some("wood") => Material::Wood,
-                    Some("rainbow") => Material::Rainbow,
-                    Some("rubber") => Material::Rubber,
-                    Some("bedrock") => Material::Bedrock,
-                    Some(_) => return Err("slopes are rock, wood, rainbow, rubber or bedrock".into()),
-                };
+                let material = slope_material(a.get(3).copied().unwrap_or("rock"))?;
                 // Solid all the way down, unless it says how thick.
                 let thick = if a.len() > 4 { int(4)? } else { self.h };
                 self.slope(op, int(0)?, int(1)?, int(2)?, material, thick)?;
@@ -375,14 +434,7 @@ impl Level {
                     "down26b" => Slope::Down26B,
                     _ => return Err("halves are up26a, up26b, down26a and down26b".into()),
                 };
-                let material = match text(3)? {
-                    "rock" => Material::Rock,
-                    "wood" => Material::Wood,
-                    "rainbow" => Material::Rainbow,
-                    "rubber" => Material::Rubber,
-                    "bedrock" => Material::Bedrock,
-                    _ => return Err("slopes are rock, wood, rainbow, rubber or bedrock".into()),
-                };
+                let material = slope_material(text(3)?)?;
                 self.put(int(0)?, int(1)?, Cell { material, slope: Some(slope) })?;
             }
             "bramble" => self.brambles.push((int(0)?, int(1)?, int(2)?)),
@@ -449,6 +501,52 @@ impl Level {
             }
             "paper" => self.papers.push(Paper { x: int(0)?, y: int(1)?, w: int(2)?, h: int(3)?, speed: num_or(4, 1000.0)? }),
             "eye" => self.eyes.push((num(0)?, num(1)?, num_or(2, 1.0)?)),
+            "kicker" => {
+                let left = match text(2)? {
+                    "right" => false,
+                    "left" => true,
+                    _ => return Err("a kicker throws right or left".into()),
+                };
+                let h = if a.len() > 3 { int(3)? } else { 2 };
+                if h < 1 {
+                    return Err("a kicker is a tile long at the least".into());
+                }
+                self.kickers.push(Kicker { x: int(0)?, y: int(1)?, h, left });
+            }
+            "wire" => {
+                let gold = match a.get(4) {
+                    None => false,
+                    Some(w) if *w == "gold" => true,
+                    _ => return Err("a wire is gold or it is not".into()),
+                };
+                let w = Wire { from: (num(0)?, num(1)?), to: (num(2)?, num(3)?), gold };
+                if V2::new(w.to.0 - w.from.0, w.to.1 - w.from.1).length() < 1.0 {
+                    return Err("a wire is a tile long at the least".into());
+                }
+                self.wires.push(w);
+            }
+            "day" | "night" => {
+                let w = Wink { x: int(0)?, y: int(1)?, w: int(2)?, h: int(3)?, night: op == "night" };
+                if w.w < 1 || w.h < 1 {
+                    return Err("a block is a tile big at the least".into());
+                }
+                self.winks.push(w);
+            }
+            "firefly" => self.fireflies.push((num(0)?, num(1)?)),
+            "dark" => {
+                let way = match text(0)? {
+                    "right" => Blow::Right,
+                    "left" => Blow::Left,
+                    "up" => Blow::Up,
+                    _ => return Err("the dark goes right, left or up".into()),
+                };
+                let behind = match way {
+                    Blow::Right => self.spawn.0 as f64 - DARK_BEHIND,
+                    Blow::Left => self.spawn.0 as f64 + DARK_BEHIND,
+                    Blow::Up => self.spawn.1 as f64 + DARK_BEHIND,
+                };
+                self.dark = Some(Dark { way, speed: num(1)?, from: num_or(2, behind)? });
+            }
             _ => return Err("unknown command".into()),
         }
         Ok(())
@@ -562,7 +660,7 @@ impl Level {
 
     /// Open sides and notched corners of an ordinary tile.
     fn openings(&self, x: i32, y: i32) -> u8 {
-        let s = |dx: i32, dy: i32| y + dy < 0 || self.solid(x + dx, y + dy) && self.is_rubber(x + dx, y + dy) == self.is_rubber(x, y);
+        let s = |dx: i32, dy: i32| y + dy < 0 || self.solid(x + dx, y + dy) && self.apart(x + dx, y + dy) == self.apart(x, y);
         let (t, b) = (s(0, -1), s(0, 1));
         // A slope only closes off the side its tall end touches.
         let l = s(-1, 0) && matches!(self.slope_at(x - 1, y), None | Some(Slope::Up45 | Slope::Up26B));
@@ -583,9 +681,10 @@ impl Level {
         o
     }
 
-    /// Rubber has edges of its own, and so has the ground it stands on.
-    fn is_rubber(&self, x: i32, y: i32) -> bool {
-        self.cell(x.clamp(0, self.w - 1), y.clamp(0, self.h - 1)).is_some_and(|c| c.material == Material::Rubber)
+    /// Rubber has edges of its own, and so has the ground it stands on. The same goes for cloud.
+    fn apart(&self, x: i32, y: i32) -> Option<Material> {
+        let cell = self.cell(x.clamp(0, self.w - 1), y.clamp(0, self.h - 1));
+        cell.map(|c| c.material).filter(|m| matches!(m, Material::Rubber | Material::Cloud))
     }
 
     /// Whether nobody can blink through this tile. Over the top of the level it goes by the top row, as [`Self::profile`]
@@ -596,7 +695,7 @@ impl Level {
 
     /// The slope that stands on this tile and is drawn as one with it.
     fn slope_over(&self, x: i32, y: i32) -> Option<Slope> {
-        self.slope_at(x, y - 1).filter(|_| self.is_rubber(x, y - 1) == self.is_rubber(x, y))
+        self.slope_at(x, y - 1).filter(|_| self.apart(x, y - 1) == self.apart(x, y))
     }
 
     /// This tile's picture: its place in the 8-wide sheet of its material.
@@ -664,6 +763,17 @@ impl Level {
     /// Whether it belongs to the carnival and not to the story.
     pub fn is_course(&self) -> bool {
         self.id.starts_with('c')
+    }
+
+    /// Whether it is one of the stars of the night sky.
+    pub fn is_star(&self) -> bool {
+        self.id.starts_with('s')
+    }
+
+    /// The story's levels have waypoints for a cautious bot, and say where their low ceilings are. The rest are made for
+    /// launching.
+    fn is_past_story(&self) -> bool {
+        self.is_course() || self.is_star()
     }
 
     // ------------------------------------------------------------ checks
@@ -745,7 +855,7 @@ impl Level {
             for x in 0..self.w {
                 let room = self.headroom(x, y);
                 let meant = |b: &(i32, i32, i32, i32)| (b.0..b.0 + b.2).contains(&x) && (b.1..b.1 + b.3).contains(&(y - 1));
-                if !self.is_course() && self.is_floor(x, y) && (1..=3).contains(&room) && !self.boosts.iter().any(meant) {
+                if !self.is_past_story() && self.is_floor(x, y) && (1..=3).contains(&room) && !self.boosts.iter().any(meant) {
                     bad.push(format!("undeclared low ceiling over {x},{y} ({room} tiles)"));
                 }
             }
@@ -761,8 +871,31 @@ impl Level {
                 bad.push(format!("paper at {},{} overlaps terrain", p.x, p.y));
             }
         }
-        // The cautious bot does not know the carnival's tricks.
-        if self.ways.is_empty() && !self.is_course() || self.fast.is_empty() {
+        for k in &self.kickers {
+            let back = if k.left { k.x + 1 } else { k.x - 1 };
+            if (k.y..k.y + k.h).any(|y| self.solid(k.x, y) || !self.solid(back, y)) {
+                bad.push(format!("kicker at {},{} needs air to be in and a wall behind it", k.x, k.y));
+            }
+        }
+        for (i, w) in self.winks.iter().enumerate() {
+            if (w.x..w.x + w.w).any(|x| (w.y..w.y + w.h).any(|y| self.solid(x, y))) {
+                bad.push(format!("block at {},{} overlaps terrain", w.x, w.y));
+            }
+            let over = |o: &Wink| o.night == w.night && o.x < w.x + w.w && o.x + o.w > w.x && o.y < w.y + w.h && o.y + o.h > w.y;
+            if self.winks[..i].iter().any(over) {
+                bad.push(format!("block at {},{} overlaps another", w.x, w.y));
+            }
+        }
+        for (x, y) in &self.fireflies {
+            if self.cell_at(V2::new(x + 0.5, y + 0.5) * TILE).is_some() {
+                bad.push(format!("firefly at {x},{y} is inside terrain"));
+            }
+        }
+        if self.fireflies.len() > MOST_FIREFLIES {
+            bad.push(format!("there are more than {MOST_FIREFLIES} fireflies"));
+        }
+        // The cautious bot does not know the tricks of the carnival and the sky.
+        if self.ways.is_empty() && !self.is_past_story() || self.fast.is_empty() {
             bad.push("no waypoints or no fast line".into());
         }
         bad

@@ -22,6 +22,7 @@ use unicorn::engine::input::{Happened, What, drop_file, letters, watch_pads};
 use unicorn::engine::late::Late;
 use unicorn::engine::still::Still;
 use unicorn::game::app::{App, Page};
+use unicorn::game::HAS_SKY;
 use unicorn::game::pages::splash;
 use unicorn::game::save::{Settings, Shelf};
 use unicorn::sim::PLAY_RATE;
@@ -51,13 +52,15 @@ Checking:
                      -level, -put, -pass, -one, -apart, -play, -go-on, -over, -again,
                      -tile, -stack and -tool, remix and builder, or builder09-race for a level and
                      what to show of it: menu, about, share, shared, help, race, jumps, jumps-left, thing, ramps, whole,
-                     tab0 to tab4. And splash, which is there while the game gets ready
+                     tab0 to tab5. And splash, which is there while the game gets ready. main-full, carnival-full and so on
+                     show it to somebody who has finished everything
   --ticks N          how far into the level, the gift's clip, the outro or the builder to draw it, in 240ths of a second
   --size WxH         how big the picture or window is
 
 UNICORN_ASSETS=folder uses that folder's levels, pictures and sounds instead of the built-in ones.
 UNICORN_SAVES=folder keeps settings and records there.
 ";
+const SKY_HELP: &str = if HAS_SKY { "\nOf the night sky, --page also draws sky, sky-outro, sky-complete and sky-full.\n" } else { "" };
 
 #[derive(Debug, Default, Clone, PartialEq)]
 struct Cli {
@@ -92,7 +95,7 @@ impl Cli {
                     let size = v.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
                     cli.size = Some(size.filter(|s| (64..=8192).contains(&s.0) && (64..=8192).contains(&s.1)).ok_or("--size must look like 1280x720")?);
                 }
-                _ => return Err(format!("unknown option {a}\n\n{HELP}")),
+                _ => return Err(format!("unknown option {a}\n\n{HELP}{SKY_HELP}")),
             }
         }
         Ok(cli)
@@ -561,7 +564,7 @@ fn renderer_scenery(app: &mut App, renderer: &mut Renderer) {
 
 fn run() -> Result<(), String> {
     if std::env::args().any(|a| a == "--help" || a == "-h") {
-        println!("{HELP}");
+        println!("{HELP}{SKY_HELP}");
         return Ok(());
     }
     let cli = Cli::parse(std::env::args().skip(1))?;

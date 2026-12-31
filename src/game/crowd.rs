@@ -45,7 +45,7 @@ impl Crowd {
     pub fn new(level: &Level, colour: Colour, audience: Audience) -> Self {
         let size = level.size_px();
         // In bedrock they would be lost among the stones.
-        let bright = |m: Material| matches!(m, Material::Pool | Material::Rubber | Material::Bedrock);
+        let bright = |m: Material| matches!(m, Material::Pool | Material::Rubber | Material::Bedrock | Material::Cloud);
         let solid = |x: i32, y: i32| level.solid(x, y) && level.cell(x, y).is_none_or(|c| !bright(c.material));
         let mut pairs = Vec::new();
         for i in 0..(size.x / PATCH.0) as i32 + 1 {

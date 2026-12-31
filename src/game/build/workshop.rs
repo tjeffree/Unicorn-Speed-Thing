@@ -732,13 +732,15 @@ pub fn remix(p: Sheet, levels: &[Arc<Level>]) {
     backdrop_of(p, BIOMES[3].key, 0.55);
     p.words("Which level do you want to change?", 18.0, Style::new(38.0, Colour::WHITE).outlined(3.0));
     p.words("You get a copy. The level itself stays as it is.", 72.0, Style::new(20.0, PALE).face(Face::Strong).outlined(2.0));
-    let (wide, tall) = (218.0, 96.0);
+    // With the night sky there are nearly a hundred.
+    let (across, tall) = if levels.len() > 72 { (10, 88.0) } else { (8, 96.0) };
+    let wide = 1744.0 / across as f32;
     for (i, l) in levels.iter().enumerate() {
-        let a = Area::new(94.0 + (i % 8) as f32 * wide, 116.0 + (i / 8) as f32 * tall, wide - 10.0, tall - 10.0);
+        let a = Area::new(94.0 + (i % across) as f32 * wide, 116.0 + (i / across) as f32 * tall, wide - 10.0, tall - 10.0);
         p.frame(a, Do::Own(Own::Remix(i)), false);
         let accent = BIOMES[super::super::biome::of(l)].accent;
-        p.label(Area::new(a.x, a.y + 12.0, a.w, 28.0), &super::super::carnival::label(&l.id), Style::new(21.0, accent));
-        line(p, Area::new(a.x + 12.0, a.y + 46.0, a.w - 24.0, 24.0), &l.name, Style::new(14.0, PALE));
+        p.label(Area::new(a.x, a.y + tall * 0.125, a.w, 28.0), &super::super::carnival::label(&l.id), Style::new(21.0, accent));
+        line(p, Area::new(a.x + 8.0, a.y + tall * 0.48, a.w - 16.0, 24.0), &l.name, Style::new(14.0, PALE));
     }
     p.button(Area::new(94.0, 1006.0, 224.0, BUTTON_HEIGHT), "Back", Do::Open(Page::Workshop));
 }

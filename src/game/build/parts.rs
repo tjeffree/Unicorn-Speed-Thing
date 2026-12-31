@@ -1,7 +1,8 @@
 //! Everything there is to build with, as it is laid out along the foot of the builder.
 
+use super::super::HAS_SKY;
 use super::super::biome::BIOMES;
-use super::plan::{Kind, LEFT, RIGHT, Thing, UP};
+use super::plan::{DAY, Kind, LEFT, NIGHT, RIGHT, Thing, UP};
 use crate::engine::assets;
 use crate::sim::level::Material;
 
@@ -29,11 +30,15 @@ const fn part(stuff: Stuff, name: &'static str, says: &'static str) -> Part {
     Part { stuff, name, says }
 }
 
-pub const TABS: [&str; 5] = ["Land", "Dangers", "Helpers", "Carnival", "Scenery"];
+pub const TABS: &[&str] = if HAS_SKY {
+    &["Land", "Dangers", "Helpers", "Carnival", "Night sky", "Scenery"]
+} else {
+    &["Land", "Dangers", "Helpers", "Carnival", "Scenery"]
+};
 /// The place of the one whose parts go by the biome.
-pub const SCENERY: usize = 4;
+pub const SCENERY: usize = TABS.len() - 1;
 
-const LAND: [Part; 8] = [
+const LAND: [Part; 9] = [
     part(Stuff::Hills, "Hills", "Draw the line of the land. It fills in below, and makes the slopes by itself."),
     part(Stuff::Ground(Material::Rock), "Rock", "Solid ground. The horn sticks to it."),
     part(Stuff::Ground(Material::Wood), "Wood", "The same as rock, but looks lighter. Good for ledges and posts."),
@@ -41,8 +46,10 @@ const LAND: [Part; 8] = [
     part(Stuff::Ramp, "Ramp", "Drag from one end to the other. Running down one builds up speed."),
     part(Stuff::Ground(Material::Rainbow), "Rainbow", "A launch keeps its direction on it, uphill and down."),
     part(Stuff::Ground(Material::Rubber), "Rubber", "Throws back whatever runs into it. The horn does not stick."),
+    CLOUD,
     part(Stuff::Ground(Material::Pool), "Toxic pool", "Looks like ground. Hurts for as long as it is touched."),
 ];
+const CLOUD: Part = part(Stuff::Ground(Material::Cloud), "Cloud", "Land with the horn out and it sticks. Launch along it, or straight up with no direction held.");
 
 const DANGERS: [Part; 3] = [
     part(Stuff::Thing(Kind::Bramble, 0, false), "Thorns", "One hit, and a bounce. Drag sideways for more."),
@@ -72,6 +79,17 @@ const CARNIVAL: [Part; 7] = [
     part(Stuff::Ground(Material::Rubber), "Rubber", "Throws back whatever runs into it. The horn does not stick."),
 ];
 
+const SKY: [Part; 8] = [
+    part(Stuff::Thing(Kind::Kicker, RIGHT, false), "Kicker", "A spring on a wall. Throws you off just as hard every time. Drag down for a longer one."),
+    CLOUD,
+    part(Stuff::Thing(Kind::Wire, 0, false), "Wire", "The horn slides along it, faster downhill. Drag to its other end."),
+    part(Stuff::Thing(Kind::Wire, 0, true), "Gold wire", "Pulls you from the end you begin at to the other, uphill too."),
+    part(Stuff::Thing(Kind::Wink, DAY, false), "Day block", "Only there by day. Every blink turns day into night, and back. It is day at first."),
+    part(Stuff::Thing(Kind::Wink, NIGHT, false), "Night block", "Only there by night. Every blink turns day into night, and back. It is day at first."),
+    part(Stuff::Thing(Kind::Firefly, 0, false), "Firefly", "The goal stays shut until every one has been found. Seven at the most."),
+    part(Stuff::Thing(Kind::Dark, RIGHT, false), "The dark", "Comes after the unicorn from here, at a steady speed. Turn it with R."),
+];
+
 const SIGNS: [Part; 5] = [
     part(Stuff::Thing(Kind::Hint, 0, false), "Sign", "Says something to whoever comes near. Click one to write on it."),
     part(Stuff::Thing(Kind::Arrow, RIGHT, false), "Arrow", "Points the way. Turn it with R."),
@@ -83,10 +101,11 @@ const SIGNS: [Part; 5] = [
 /// The parts under a tab. Scenery is the biome's own.
 pub fn parts(tab: usize, biome: usize) -> Vec<Part> {
     match tab {
-        0 => LAND.to_vec(),
+        0 => LAND.into_iter().filter(|p| HAS_SKY || *p != CLOUD).collect(),
         1 => DANGERS.to_vec(),
         2 => HELPERS.to_vec(),
         3 => CARNIVAL.to_vec(),
+        4 if HAS_SKY => SKY.to_vec(),
         _ => {
             let folder = format!("images/biomes/{}/props/", BIOMES[biome.min(BIOMES.len() - 1)].key);
             let pictures = assets::names(&folder).map(|n| n[folder.len()..].trim_end_matches(".png")).collect::<Vec<_>>();
@@ -155,7 +174,10 @@ mod tests {
             }
         }
         for k in Kind::ALL {
-            assert!(kinds.contains(&k), "there is no way to get a {}", k.nature().name);
+            let should = HAS_SKY || k < Kind::Kicker;
+            assert_eq!(kinds.contains(&k), should, "whether there is a way to get a {}", k.nature().name);
         }
+        let cloud = |tab| parts(tab, 0).iter().any(|p| p.stuff == Stuff::Ground(Material::Cloud));
+        assert_eq!((0..TABS.len()).any(cloud), HAS_SKY);
     }
 }

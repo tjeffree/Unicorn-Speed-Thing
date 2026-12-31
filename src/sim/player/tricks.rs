@@ -20,7 +20,7 @@ const EARLY: f64 = 0.10;
 /// Any faster than an ordinary run after being flung is a launch, and is kept while its direction is held.
 const LAUNCH_LEAST: f64 = MAX_RUN_SPEED;
 /// A press meant for letting go must not turn into a blink a moment later.
-const NO_BLINK: f64 = 0.10;
+pub(super) const NO_BLINK: f64 = 0.10;
 
 /// The least rubber throws back, from a wall and from a floor.
 const WALL_LEAST: f64 = 640.0;
@@ -202,7 +202,7 @@ pub fn on_the_mark(marker: f64) -> bool {
     (marker - 0.5).abs() <= MARK / 2.0
 }
 
-fn is_rubber(space: &Space, h: &Hit) -> bool {
+pub(super) fn is_rubber(space: &Space, h: &Hit) -> bool {
     matches!(h.collider, Collider::Tile(x, y) if space.level.cell(x, y).is_some_and(|c| c.material == Material::Rubber))
 }
 
@@ -278,7 +278,7 @@ impl Player {
     }
 
     /// Taken hold of by something, with its speed remembered.
-    fn taken(&mut self, by: Hold) {
+    pub(super) fn taken(&mut self, by: Hold) {
         self.hold = by;
         self.drop_kick_speed();
         (self.body.on_floor, self.carried) = (false, false);
@@ -287,14 +287,14 @@ impl Player {
     }
 
     /// Sent off by the player's own press.
-    fn shoot(&mut self, v: V2, how: Event, events: &mut Vec<Event>) {
+    pub(super) fn shoot(&mut self, v: V2, how: Event, events: &mut Vec<Event>) {
         self.fling(v);
         (self.since_kick, self.no_blink) = (0.0, NO_BLINK);
         events.extend([how, Event::Kick]);
     }
 
     /// What was hit the hardest at speed `v`, of what counts. There are two in a corner.
-    fn hardest(&self, v: V2, counts: impl Fn(&Hit) -> bool) -> Option<Hit> {
+    pub(super) fn hardest(&self, v: V2, counts: impl Fn(&Hit) -> bool) -> Option<Hit> {
         self.body.touched.iter().filter(|h| counts(h)).copied().min_by(|a, b| v.dot(a.normal).total_cmp(&v.dot(b.normal)))
     }
 

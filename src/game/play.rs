@@ -75,8 +75,10 @@ pub enum Passing {
     Scraps(V2, bool),
     /// From a cannon pointing at an angle, and where its marker was if it has one.
     Smoke(V2, f64, Option<f64>),
-    /// Rubber giving, and the way it faces.
+    /// Rubber or a kicker giving, and the way it faces.
     Boing(V2, V2),
+    /// Where a firefly was.
+    Glint(V2),
 }
 
 impl Effect {
@@ -90,6 +92,7 @@ impl Effect {
             Passing::Scraps(..) => 1.1,
             Passing::Smoke(..) => 0.8,
             Passing::Boing(..) => 0.35,
+            Passing::Glint(_) => 0.5,
         }
     }
 }
@@ -369,7 +372,7 @@ impl Play {
             if let Some(b) = &mut self.bot {
                 b.watch(&self.sim);
             }
-            if self.sim.events.iter().any(|e| matches!(e, Event::Bounce { .. } | Event::LetGo(_) | Event::Fire { .. } | Event::Rip(_))) {
+            if self.sim.events.iter().any(|e| matches!(e, Event::Bounce { .. } | Event::LetGo(_) | Event::Fire { .. } | Event::Rip(_) | Event::Kicked { .. })) {
                 self.flown = THROWN_FOR;
             }
             self.lean(1.0 / PLAY_RATE.hz() as f64);
@@ -422,7 +425,7 @@ impl Play {
         let v = p.body.vel;
         // Nobody looks up when they jump, but being thrown goes a lot higher.
         let up = if p.thrown() { v.y } else { v.y.max(0.0) };
-        let (down, most) = if self.level().is_course() { (DIVE_DOWN, MOST_DIVE) } else { (LOOK_DOWN, MOST_LOOK.y) };
+        let (down, most) = if self.level().is_course() || self.level().is_star() { (DIVE_DOWN, MOST_DIVE) } else { (LOOK_DOWN, MOST_LOOK.y) };
         let mut to = V2::new((v.x * LOOK_AHEAD).clamp(-MOST_LOOK.x, MOST_LOOK.x), (up * down).clamp(-MOST_LOOK.y, most));
         // Thrown back the other way, there is no time to swing round gently.
         self.flown -= dt;
@@ -518,6 +521,25 @@ impl Play {
                     ("sfx_tear", 0.08)
                 }
                 Event::Rip(_) => ("sfx_rip", 0.08),
+                Event::Kicked { at, left } => {
+                    effect(Passing::Boing(at, V2::new(if left { -1.0 } else { 1.0 }, 0.0)));
+                    self.crowd.launch();
+                    ("sfx_kicker", 0.04)
+                }
+                Event::Firefly(at) => {
+                    effect(Passing::Glint(at));
+                    // Each is a step up the scale, and the last one opens the goal.
+                    let got = self.sim.gadgets.fireflies.iter().filter(|f| f.got.is_some()).count();
+                    audio.play_step("sfx_note", got);
+                    if self.sim.gadgets.lit() {
+                        audio.play_home("sfx_lit", 0.0);
+                    }
+                    ("sfx_firefly", 0.03)
+                }
+                Event::Swallowed => {
+                    self.was_hurt = true;
+                    ("sfx_dark", 0.0)
+                }
                 // Blink coming back has a sound of its own.
                 Event::PickUp => continue,
                 Event::Laugh => {
@@ -540,6 +562,9 @@ impl Play {
                     self.before = self.after.clone();
                     self.tail_at.at += to - from;
                     self.crowd.blink();
+                    if !self.sim.level.winks.is_empty() {
+                        audio.play_at("sfx_wink", if self.sim.gadgets.night { 0.84 } else { 1.0 });
+                    }
                     ("sfx_blink", 0.04)
                 }
             };
