@@ -36,6 +36,7 @@ jobs:
           grep -qF "New in $version" .github/notes.md || { echo "::error::notes.md does not say what is new in $version"; exit 1; }
           echo "VERSION=$version" >> "$GITHUB_ENV"
       - run: cargo build --release --locked --bin unicorn
+      # The game updates itself from this, so the names of the zip, the exe and the licences have to stay.
       - name: Pack
         run: |
           folder="Unicorn Speed Thing"

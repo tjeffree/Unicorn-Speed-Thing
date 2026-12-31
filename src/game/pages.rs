@@ -10,6 +10,7 @@ use super::review::Review;
 use super::save::{Audience, Done, Medal, Medals, Records, Rival, Runs, Settings, clock, long_clock, Which};
 use super::story::{DIFFICULTIES, EASY_HP};
 use super::trace::Take;
+use super::update::{News, Version};
 use super::view::{GOLD, backdrop};
 use crate::engine::art::decode;
 use crate::engine::canvas::{Area, Canvas, Colour};
@@ -121,6 +122,22 @@ pub fn main_menu(p: Sheet, open: Option<&str>, carnival: bool, sky: bool) {
     });
 }
 
+/// Along the bottom of the main menu: which version this is, and what there is to say about a newer one. It comes after the
+/// other buttons, so that none of them changes places when there is news.
+pub fn version(p: Sheet, this: Version, news: News) {
+    let small = Style::new(18.0, PALE).face(Face::Strong).outlined(2.0);
+    p.text.line(p.canvas, &this.to_string(), SCREEN.0 - 24.0, SCREEN.1 - 44.0, Align::Right, small);
+    let (label, words) = match news {
+        News::Nothing => return,
+        News::Out(v) => (format!("Update to {v}"), "There is a new version."),
+        News::Coming(_, percent) => (format!("Updating  {percent}%"), "You can play on while it comes."),
+        News::Here(v) => (format!("Restart as {v}"), "The new version is ready, and starts by itself next time."),
+        News::Failed(v) => (format!("Get {v}"), "The update did not work, but you can download it yourself."),
+    };
+    p.button(Area::new((SCREEN.0 - 520.0) / 2.0, 996.0, 520.0, BUTTON_HEIGHT), &label, Do::Update);
+    p.words(words, 960.0, Style::new(20.0, GOLD).face(Face::Strong).outlined(2.0));
+}
+
 pub fn difficulty(p: Sheet, runs: &Runs, levels: usize) {
     menu_backdrop(p, 0.35);
     p.in_the_middle(|p| {
@@ -190,7 +207,8 @@ pub fn level_list(p: Sheet, levels: &[Arc<Level>], medals: &BTreeMap<String, Med
     }
 }
 
-pub fn settings(p: Sheet, s: &Settings, song: Option<&str>) {
+/// `updates` is whether this copy looks for new versions of itself.
+pub fn settings(p: Sheet, s: &Settings, song: Option<&str>, updates: bool) {
     menu_backdrop(p, 0.45);
     let on = |v: bool| if v { "On" } else { "Off" };
     let percent = |v: f32| format!("{:.0}%", v * 100.0);
@@ -211,7 +229,7 @@ pub fn settings(p: Sheet, s: &Settings, song: Option<&str>) {
         Audience::Few => "A few",
         Audience::Off => "Nobody",
     };
-    let rows = [
+    let mut rows = vec![
         ("Fullscreen", on(s.fullscreen).to_string(), Setting::Fullscreen),
         ("V-Sync", vsync.to_string(), Setting::VSync),
         ("Frame limit", cap, Setting::FrameCap),
@@ -223,6 +241,9 @@ pub fn settings(p: Sheet, s: &Settings, song: Option<&str>) {
         ("Music", percent(s.music), Setting::Music),
         ("Song", song.unwrap_or("None just now").to_string(), Setting::Song),
     ];
+    if updates {
+        rows.push(("Look for new versions", on(s.updates).to_string(), Setting::Updates));
+    }
     p.in_the_middle(|p| {
         let mut y = p.words("Settings", 0.0, Style::new(54.0, Colour::WHITE).outlined(3.0)) + 20.0;
         let line = |y: f32| Area::new(430.0, y, 1060.0, BUTTON_HEIGHT);

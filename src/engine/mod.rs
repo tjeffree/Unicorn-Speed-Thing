@@ -14,3 +14,5 @@ pub mod song;
 pub mod still;
 pub mod synth;
 pub mod text;
+pub mod web;
+pub mod zip;

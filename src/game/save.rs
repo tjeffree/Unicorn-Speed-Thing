@@ -49,6 +49,8 @@ pub struct Settings {
     pub bindings: Bindings,
     /// Whose name goes on the levels they make.
     pub maker: String,
+    /// Whether to ask for a newer version as the game starts.
+    pub updates: bool,
 }
 
 impl Default for Settings {
@@ -66,6 +68,7 @@ impl Default for Settings {
             music: 1.0,
             bindings: Bindings::default(),
             maker: String::new(),
+            updates: true,
         }
     }
 }

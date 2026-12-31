@@ -11,6 +11,7 @@ use unicorn::engine::input::{Button, Happened, KeyCode as K, What};
 use unicorn::game::app::{App, Page};
 use unicorn::game::save::{Done, Kept, Leg, Open, Records, Runs, Shelf};
 use unicorn::game::story::Story;
+use unicorn::game::update::{News, Version};
 use unicorn::sim::{Controls, Outcome, PLAY_RATE, RULES, Sim};
 use unicorn::sim::bot::{self, Style};
 use unicorn::sim::mods::Source;
@@ -935,4 +936,35 @@ fn the_beat_starts_afresh_with_every_attempt() {
         assert!(beats.len() >= 5, "level {id} was left at different moments of the beat: {beats:?}");
         println!("level {id}: {deaths} deaths, left at {beats:?}, {} spikes", level.anemones.len());
     }
+}
+
+/// It comes last, so nobody who is about to press Start finds that they have pressed something else.
+#[test]
+fn news_of_a_new_version_is_a_button_below_the_others() {
+    let mut p = Player::new();
+    let v = Version(9, 0, 0);
+    p.tap(K::ArrowDown);
+    p.app.updates.news = News::Out(v);
+    p.wait(50);
+    p.tap(K::Enter);
+    assert_eq!(p.app.page, Page::Levels, "what was chosen before the news came still is");
+    p.tap(K::Escape);
+    let press = |p: &mut Player, news| {
+        p.app.updates.news = news;
+        p.wait(50);
+        (0..9).for_each(|_| p.tap(K::ArrowDown));
+        p.app.orders = Default::default();
+        p.tap(K::Enter);
+        let o = std::mem::take(&mut p.app.orders);
+        (o.quit, o.restart, o.open_page)
+    };
+    assert_eq!(press(&mut p, News::Nothing), (true, false, false), "the last button is Quit, as ever");
+    assert_eq!(press(&mut p, News::Out(v)), (false, false, true), "there is nothing to fetch in a test, so it is the page");
+    assert_eq!(press(&mut p, News::Coming(v, 7)), (false, false, false));
+    assert_eq!(press(&mut p, News::Failed(v)), (false, false, true));
+    assert_eq!(press(&mut p, News::Here(v)), (true, true, false));
+    // Those who do not want to know are not told, unless it is about one they asked for.
+    p.app.settings.updates = false;
+    assert_eq!(press(&mut p, News::Out(v)), (true, false, false));
+    assert_eq!(press(&mut p, News::Here(v)), (true, true, false));
 }

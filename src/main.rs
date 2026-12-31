@@ -21,10 +21,12 @@ use unicorn::engine::gfx::{Renderer, VSync, save_png};
 use unicorn::engine::input::{Happened, What, drop_file, letters, watch_pads};
 use unicorn::engine::late::Late;
 use unicorn::engine::still::Still;
+use unicorn::engine::web;
 use unicorn::game::app::{App, Page};
 use unicorn::game::HAS_SKY;
 use unicorn::game::pages::splash;
 use unicorn::game::save::{Settings, Shelf};
+use unicorn::game::update::{PAGE, Updates};
 use unicorn::sim::PLAY_RATE;
 use unicorn::sim::bot::Style;
 use unicorn::sim::level::two_digits;
@@ -53,7 +55,8 @@ Checking:
                      -tile, -stack and -tool, remix and builder, or builder09-race for a level and
                      what to show of it: menu, about, share, shared, help, race, jumps, jumps-left, thing, ramps, whole,
                      tab0 to tab5. And splash, which is there while the game gets ready. main-full, carnival-full and so on
-                     show it to somebody who has finished everything
+                     show it to somebody who has finished everything, and main-update, main-updating, main-updated and
+                     main-not-updated with news of a new version
   --ticks N          how far into the level, the gift's clip, the outro or the builder to draw it, in 240ths of a second
   --size WxH         how big the picture or window is
 
@@ -206,22 +209,29 @@ struct Ready {
 }
 
 /// The game thread, from start to finish. It begins with the sound, which takes about as long as opening the window
-/// does, and has to stay with the thread that opened it.
-fn play(cli: &Cli, ready: &Receiver<Ready>, events: Receiver<Happened>, launched: Instant) -> Result<(), String> {
+/// does, and has to stay with the thread that opened it. Returns whether the game is to be started again.
+fn play(cli: &Cli, ready: &Receiver<Ready>, events: Receiver<Happened>, launched: Instant) -> Result<bool, String> {
     let audio = if cli.bench.is_some() { Audio::silent() } else { Audio::open() };
     // If the window could not be opened nothing comes, and the main thread knows why.
-    let Ok(Ready { renderer, window, art, shelf, screen, fullscreen }) = ready.recv() else { return Ok(()) };
+    let Ok(Ready { renderer, window, art, shelf, screen, fullscreen }) = ready.recv() else { return Ok(false) };
     let mut app = App::new(art, shelf, audio, Instant::now())?;
     app.settings.fullscreen = fullscreen;
     app.clipboard = Clipboard::System;
+    if cli.bench.is_none() {
+        app.updates = Updates::of_this_game();
+        if app.settings.updates {
+            app.updates.look();
+        }
+    }
     cli.open(&mut app, Instant::now());
     log::info!("ready after {:?}", launched.elapsed());
-    Game { app, renderer, window, events, screen, bench: cli.bench }.run();
-    Ok(())
+    Ok(Game { app, renderer, window, events, screen, bench: cli.bench }.run())
 }
 
 impl Game {
-    fn run(mut self) {
+    /// Until the player has had enough. Returns whether they want to start again.
+    fn run(mut self) -> bool {
+        let mut restart = false;
         let began = Instant::now();
         let mut pace = Pace::new();
         let mut all = Vec::new();
@@ -287,6 +297,10 @@ impl Game {
             }
             self.app.update(now, waiting.drain(..), self.renderer.area());
             let orders = std::mem::take(&mut self.app.orders);
+            restart |= orders.restart;
+            if orders.open_page {
+                web::browse(PAGE);
+            }
             if orders.quit || self.bench.is_some_and(|s| began.elapsed().as_secs_f64() > s) {
                 break;
             }
@@ -336,6 +350,7 @@ impl Game {
                 self.renderer.present_mode()
             );
         }
+        restart
     }
 }
 
@@ -572,6 +587,8 @@ fn run() -> Result<(), String> {
         return take_picture(&cli, path);
     }
     let launched = Instant::now();
+    // By the time it is needed there may be a newer game of this name.
+    let exe = std::env::current_exe();
     // The pictures, the sound and the window each take a while to get ready, so none of them waits for another.
     let art = std::thread::spawn(Art::load);
     let el = EventLoop::new().map_err(|e| e.to_string())?;
@@ -592,7 +609,13 @@ fn run() -> Result<(), String> {
     if let Some(e) = host.error {
         return Err(e);
     }
-    game.join().map_err(|_| "the game stopped unexpectedly")?
+    if game.join().map_err(|_| "the game stopped unexpectedly")?? {
+        // The window goes first, or there would be two of them for a moment.
+        drop(host.window.take());
+        let started = exe.and_then(|exe| std::process::Command::new(exe).args(std::env::args_os().skip(1)).spawn());
+        started.map_err(|e| format!("The new version did not start: {e}. Please start the game again."))?;
+    }
+    Ok(())
 }
 
 /// Release builds on Windows have no console of their own. Borrow the one we were launched from,

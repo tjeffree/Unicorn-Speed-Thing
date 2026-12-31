@@ -3,7 +3,8 @@
 A pixel-art platformer for speedrunners. Stick your horn in a wall, launch off it, and keep the speed.
 
 **[Download the latest version](https://github.com/tjeffree/Unicorn-Speed-Thing/releases/latest)** for Windows 10 or
-later. Unzip it and run `Unicorn Speed Thing.exe`; there is nothing to install.
+later. Unzip it and run `Unicorn Speed Thing.exe`; there is nothing to install. The game says when there is a new version,
+and can update itself.
 
 ![A unicorn with a full rainbow tail flying down a hill](screenshots/rainbow.png)
 

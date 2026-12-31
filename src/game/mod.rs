@@ -24,6 +24,7 @@ pub mod story;
 pub mod tail;
 pub mod tent;
 pub mod trace;
+pub mod update;
 pub mod view;
 
 use crate::engine::assets;

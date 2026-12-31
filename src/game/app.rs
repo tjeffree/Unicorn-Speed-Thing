@@ -24,6 +24,7 @@ use super::save::{
     Audience, CAPS, Done, Ghosts, Kept, Leg, Medal, Medals, Open, Records, Rival, Runs, Settings, Shelf, long_clock, Which};
 use super::story::Story;
 use super::trace::{Attempt, Take, Trace};
+use super::update::{Answer, News, Updates, Version};
 use super::view::{Cues, Scenery, View};
 use crate::engine::art::Art;
 use crate::engine::assets;
@@ -90,6 +91,7 @@ pub enum Setting {
     Music,
     /// Which song is playing. Changing it asks for another.
     Song,
+    Updates,
 }
 
 /// What a button does.
@@ -120,6 +122,8 @@ pub enum Do {
     /// Show the run just finished again.
     Watch,
     Quit,
+    /// Get the new version, or start it if it is here.
+    Update,
     Set(Setting),
     Bind(Act),
     DefaultControls,
@@ -225,6 +229,10 @@ struct Rivals {
 #[derive(Debug, Default)]
 pub struct Orders {
     pub quit: bool,
+    /// Start again after that, which starts the new version if there is one.
+    pub restart: bool,
+    /// Open the page to get the game from.
+    pub open_page: bool,
     pub display_changed: bool,
     pub scenery: Option<Vec<Quad>>,
 }
@@ -279,6 +287,7 @@ pub struct App {
     builder: Option<Builder>,
     trying: Option<Trying>,
     pub clipboard: Clipboard,
+    pub updates: Updates,
     /// How close the picture is, 1 being as usual.
     zoom: f32,
     last: Instant,
@@ -327,6 +336,7 @@ impl App {
             builder: None,
             trying: None,
             clipboard: Clipboard::default(),
+            updates: Updates::default(),
             runs: shelf.runs(),
             shelf,
             audio,
@@ -1282,6 +1292,11 @@ impl App {
             Do::Watch => self.watch(),
             Do::Back => self.back(now),
             Do::Quit => self.orders.quit = true,
+            Do::Update => match self.updates.press() {
+                Answer::Restart => (self.orders.quit, self.orders.restart) = (true, true),
+                Answer::OpenPage => self.orders.open_page = true,
+                Answer::Nothing => {}
+            },
             Do::Set(s) => self.adjust(s, 1),
             Do::Bind(act) => self.waiting_for = Some(act),
             Do::DefaultControls => {
@@ -1306,6 +1321,16 @@ impl App {
             "" => {}
             _ if page.starts_with("sky") && !super::HAS_SKY => return Err("the night sky is not in this build".into()),
             "main" => self.open(Page::Main),
+            "main-update" | "main-updating" | "main-updated" | "main-not-updated" => {
+                let v = Version(1, 23, 0);
+                self.updates.news = match page {
+                    "main-update" => News::Out(v),
+                    "main-updating" => News::Coming(v, 45),
+                    "main-updated" => News::Here(v),
+                    _ => News::Failed(v),
+                };
+                self.open(Page::Main);
+            }
             "difficulty" => self.open(Page::Difficulty),
             "levels" => {
                 for (i, l) in self.levels.clone().iter().enumerate().take(29) {
@@ -1472,6 +1497,12 @@ impl App {
             Setting::Sfx => s.sfx = step(s.sfx),
             Setting::Music => s.music = step(s.music),
             Setting::Song => self.audio.next_song(),
+            Setting::Updates => {
+                s.updates = !s.updates;
+                if s.updates {
+                    self.updates.look();
+                }
+            }
         }
         if let Some(p) = &mut self.play {
             p.slows = s.slow_finish;
@@ -1539,6 +1570,7 @@ impl App {
         if let Some(r) = self.coming.as_ref().and_then(|c| c.try_recv().ok()) {
             (self.rivals, self.coming) = (r, None);
         }
+        self.updates.listen();
         // Playing and menus take turns until neither has anything left to do.
         loop {
             if self.is_playing() {
@@ -1757,6 +1789,12 @@ impl App {
                     format!("{}  {},  {}", level.id, level.name, long_clock(o.legs.iter().map(|l| l.ticks).sum()))
                 });
                 pages::main_menu(&mut pen, open.as_deref(), carnival_open, sky_open);
+                // Whoever does not want to hear of new ones still hears how the one is doing that they asked for.
+                let news = match self.updates.news {
+                    News::Out(_) if !self.settings.updates => News::Nothing,
+                    n => n,
+                };
+                pages::version(&mut pen, Version::this(), news);
             }
             Page::Difficulty => pages::difficulty(&mut pen, &self.runs, self.carnival),
             Page::Levels => pages::level_list(&mut pen, &self.levels[..self.carnival], &self.medals, &self.records),
@@ -1769,7 +1807,7 @@ impl App {
                 let stars = &self.levels[self.sky..];
                 nightsky::page(&mut pen, &nightsky::Chart { stars, first: self.sky, medals: &self.medals, records: &self.records, runs: &self.runs });
             }
-            Page::Settings => pages::settings(&mut pen, &self.settings, self.audio.song()),
+            Page::Settings => pages::settings(&mut pen, &self.settings, self.audio.song(), self.updates.has_setting()),
             Page::Controls => pages::controls(&mut pen, &self.settings, self.waiting_for),
             Page::Review => {
                 if let Some(r) = &self.review {

@@ -1,18 +1,20 @@
-## New in 1.3.0: music in the menus
+## New in 1.4.0: the game updates itself
 
-The title screen and the menus used to be silent. Now they have three tunes, one after another:
+When there is a new version, there is a button for it at the bottom of the title screen. It downloads the new version while
+you play on. Then restart the game, or just start it again another day.
 
-- *Eight Notes*, the game's own tune, in a new recording
-- *Starlight* and *Meadow*, which are new
+- If the update does not work, for example because the game is in a folder it may not write to, the button opens this page
+  so that you can download it yourself.
+- To find out, the game asks GitHub for the latest version once, as it starts. It sends nothing about you. You can turn this
+  off with *Look for new versions* in the settings.
+- The title screen shows which version you have, in the bottom right corner.
 
-The music fades out when you go into a level, and carries on from the same place when you come back. The levels still have
-their own band, which plays live and follows how you are doing.
+This is the last version you have to fetch by hand. Your times, levels and settings are as you left them.
 
-*Song* in the settings shows what is playing, and changing it skips to the next one. *Music* sets how loud it is, here and in
-the levels.
+### New in 1.3.0: music in the menus
 
-The download is about 6 MB bigger, mostly because of the recordings. Nothing else has changed: your times still count, and so do
-all the codes for levels and groups.
+The title screen and the menus have three tunes: *Eight Notes*, the game's own, in a new recording, and *Starlight* and
+*Meadow*, which are new. *Song* in the settings shows what is playing, and changing it skips to the next one.
 
 ## Installing
 
