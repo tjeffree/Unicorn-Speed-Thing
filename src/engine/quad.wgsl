@@ -121,7 +121,8 @@ fn paint(p: Pixel) -> vec4f {
     let across = dpdx(p.uv);
     let along = dpdy(p.uv);
     // Nothing is drawn this small in play, only when a whole run is looked at from far away.
-    let small = max(wide.x, wide.y) > 2.0;
+    // A pixel of the art is two by two of a picture, unless that is a fine one.
+    let small = max(wide.x, wide.y) > select(2.0, 1.0, (p.kind & 0x80000u) != 0u);
     switch p.kind & 0xffu {
         case SPRITE: {
             if small {

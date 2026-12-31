@@ -39,6 +39,9 @@ pub struct Biome {
     trees: &'static [Growth],
     /// What stands in for a lone block of rock, and of wood, in the order they take turns.
     pub blocks: [&'static [&'static str]; 2],
+    /// Whether its wood is something that somebody built, such as bricks or boards. Then it gets a trim where it meets rock,
+    /// and stones if not: see `joins.rs`.
+    pub built: bool,
 }
 
 const BRAMBLES: &[&str] = &["shared/bramble_0", "shared/bramble_1", "shared/bramble_2"];
@@ -89,6 +92,7 @@ pub static BIOMES: [Biome; 12] = [
         ],
         trees: &[("pine_a", 5.0, 1), ("pine_b", 5.0, 1), ("pine_c", 3.0, 2)],
         blocks: [&["stump", "waystone", "toadstool", "cairn", "owl"], &["logs", "stump", "crate"]],
+        built: false,
     },
     Biome {
         key: "dunes",
@@ -116,6 +120,7 @@ pub static BIOMES: [Biome; 12] = [
         ],
         trees: &[("horn_a", 5.0, 1), ("horn_b", 5.0, 1), ("windsock", 2.0, 1)],
         blocks: [&["urn", "tablet", "fossil", "sphinx"], &["basket"]],
+        built: false,
     },
     Biome {
         key: "deep",
@@ -143,6 +148,7 @@ pub static BIOMES: [Biome; 12] = [
         ],
         trees: &[("coral_a", 5.0, 1), ("kelp_a", 5.0, 0), ("kelp_b", 4.0, 0), ("coral_c", 2.0, 1)],
         blocks: [&["sponge", "clam", "ruin"], &["chest"]],
+        built: false,
     },
     Biome {
         key: "tangle",
@@ -171,6 +177,7 @@ pub static BIOMES: [Biome; 12] = [
         ],
         trees: &[("vine_a", 5.0, 1), ("vine_b", 5.0, 1)],
         blocks: [&["books", "glowjar", "knotstone"], &["rootball", "books"]],
+        built: false,
     },
     Biome {
         key: "dawnspire",
@@ -204,6 +211,7 @@ pub static BIOMES: [Biome; 12] = [
             ("banner", 2.0, 0),
         ],
         blocks: [&["hourglass", "capital", "geode", "plinth"], &["capital", "plinth"]],
+        built: true,
     },
     Biome {
         key: "hushbell",
@@ -242,6 +250,7 @@ pub static BIOMES: [Biome; 12] = [
             ("cottage", 1.5, 2),
         ],
         blocks: [&["ice", "shrine", "snowfort"], &["firewood"]],
+        built: true,
     },
     Biome {
         key: "rainbow",
@@ -276,6 +285,7 @@ pub static BIOMES: [Biome; 12] = [
         ],
         trees: &[("tree_a", 5.0, 1), ("tree_b", 5.0, 1)],
         blocks: [&["drum", "gem", "cake"], &["toyblock"]],
+        built: false,
     },
     Biome {
         key: "carnival",
@@ -314,6 +324,7 @@ pub static BIOMES: [Biome; 12] = [
             ("organ", 1.0, 2),
         ],
         blocks: [&["popcorn_tub", "heavy_weight", "jack_box"], &["prize_crate"]],
+        built: true,
     },
     Biome {
         key: "bigtop",
@@ -353,6 +364,7 @@ pub static BIOMES: [Biome; 12] = [
             ("lion_wagon", 1.0, 2),
         ],
         blocks: [&["star_podium", "hat_box", "bass_drum"], &["lion_crate"]],
+        built: true,
     },
     Biome {
         key: "planets",
@@ -373,6 +385,7 @@ pub static BIOMES: [Biome; 12] = [
         ],
         trees: &[("ring_tree_a", 5.0, 1), ("ring_tree_b", 5.0, 1), ("telescope", 1.6, 1), ("rocket", 1.2, 1)],
         blocks: [&["meteor"], &["alien_crate"]],
+        built: true,
     },
     Biome {
         key: "aurora",
@@ -392,6 +405,7 @@ pub static BIOMES: [Biome; 12] = [
         ],
         trees: &[("pine_a", 5.0, 1), ("pine_b", 5.0, 1), ("menhir", 2.0, 1)],
         blocks: [&["runestone", "owl_stone"], &["star_logs"]],
+        built: true,
     },
     Biome {
         key: "nebula",
@@ -411,6 +425,7 @@ pub static BIOMES: [Biome; 12] = [
         ],
         trees: &[("star_tree_a", 5.0, 1), ("star_tree_b", 5.0, 1), ("star_lamp", 2.0, 0)],
         blocks: [&["star_block", "star_geode"], &["star_crate"]],
+        built: false,
     },
 ];
 
@@ -735,7 +750,8 @@ fn sow(level: &Level, biome: &Biome, busy: &Busy, scatter: Scatter) -> (Vec<Deco
 mod tests {
     use super::*;
     use crate::engine::song::songbook;
-    use std::sync::{Arc, LazyLock};
+    use crate::engine::art::ART;
+    use std::sync::Arc;
 
     #[test]
     fn every_biome_has_songs_and_the_outro_has_its_own() {
@@ -758,8 +774,6 @@ mod tests {
     const PYTHON: [f64; 3] = [0.9459598091798271, 0.03413974194196301, 0.20144746684602977];
 
     // ------------------------------------------------------------ levels made in the builder
-
-    static ART: LazyLock<Art> = LazyLock::new(Art::load);
 
     /// Every level of the game as if it had been made in the builder.
     fn scattered(seed: u32, lush: f64) -> Vec<Level> {

@@ -1,14 +1,17 @@
 //! Draws a level: backdrop, scenery, gadgets, the unicorn, and the cues it carries with it.
 
 use super::biome::{BIOMES, Decoration, decorate, of};
-use super::blocks::{ROOM, lone_blocks};
+use super::blocks::{ROOM, lone_blocks, without};
+use super::build::plan::MATERIALS;
 use super::hud::{Hearts, gift_colour};
+use super::joins::{BEHIND, INSIDE, Joins};
 use super::play::{Passing, Play};
 use super::trace::Point;
 use crate::chance;
 use crate::engine::art::{Art, Sprite};
 use crate::engine::canvas::{Area, Canvas, Colour};
 use crate::engine::gfx::{Quad, SCREEN};
+use crate::engine::made::Made;
 use crate::engine::text::{Align, Face, Style, Type};
 use crate::sim::finish;
 use crate::sim::gadgets::RING_WARN;
@@ -76,6 +79,8 @@ pub struct Scenery {
     columns: Vec<u32>,
     /// Gadgets, for levels seen from afar.
     pub things: Range<u32>,
+    /// The tiles where two kinds of ground meet. They are only there for as long as somebody holds on to them.
+    _made: Vec<Made>,
 }
 
 /// How far ground carries on past the top and bottom of a level seen from afar.
@@ -111,10 +116,8 @@ impl Scenery {
         let biome = BIOMES[of(level)].key;
         // Lone blocks are things standing on the ground, so the ground is drawn as if they were not there.
         let blocks = lone_blocks(level);
-        let mut ground = level.clone();
-        for (x, y) in blocks.keys() {
-            ground.cut(*x, *y, 1, 1);
-        }
+        let ground = without(level, &blocks);
+        c.quads.reserve(ground.cells().iter().flatten().count());
         for Decoration { name, x, y, flip } in decorate(level, art) {
             if blocks.contains_key(&(x.floor() as i32, y as i32)) {
                 continue;
@@ -128,31 +131,10 @@ impl Scenery {
             View { canvas: &mut c, text, art, corner: (0.0, 0.0), span, far: (0.0, 0.0) }.goal(level, 0.0, true, true);
         }
         let props = 0..c.quads.len() as u32;
-        let sheet = |name: &str| art.get(&format!("biomes/{biome}/terrain_{name}"));
-        let (rock, wood, pool) = (sheet("rock"), sheet("wood"), art.get("shared/pool"));
-        let (rubber, bedrock, cloud) = (art.get("shared/terrain_rubber"), sheet("bedrock"), art.get("shared/terrain_cloud"));
-        // Only the last biome has any of its own, but in the builder it can be put anywhere.
-        let bow = art.get("biomes/rainbow/terrain_rainbow");
+        let sheets = sheets(art, biome);
+        let mut joins = Joins::new(&ground, art);
         let mut columns = vec![props.end];
         let inside = if far.is_some() { insides(art, biome) } else { [Colour::WHITE; 7] };
-        let of_sheet = |material: Material, id: u16| {
-            let sheet = match material {
-                Material::Rock => rock,
-                Material::Wood => wood,
-                // One row of its own.
-                Material::Pool => pool,
-                Material::Rainbow => bow,
-                Material::Rubber => rubber,
-                Material::Bedrock => bedrock,
-                Material::Cloud => cloud,
-            };
-            sheet.part(id % 8 * 64, id / 8 * 64, 64, 64)
-        };
-        let picture = |x: i32, y: i32| {
-            let cell = ground.cell(x, y)?;
-            let id = ground.tile_id(x, y) as u16;
-            Some(of_sheet(cell.material, if cell.material == Material::Bedrock { other_stones(id, x, y) } else { id }))
-        };
         for x in 0..level.w {
             if far.is_some() {
                 for (row, top) in [(0, -BEYOND), (level.h - 1, span.1)] {
@@ -161,21 +143,36 @@ impl Scenery {
                     c.fill(Area::new(x as f32 * TILE, top, TILE, BEYOND), colour);
                 }
             }
+            for gap in (0..level.h).flat_map(|y| joins.gaps(x, y)).flatten() {
+                c.fill(gap, BEHIND);
+            }
             for y in 0..level.h {
                 let area = Area::new(x as f32 * TILE, y as f32 * TILE, TILE, TILE);
-                if let Some(name) = blocks.get(&(x, y)) {
-                    // Before the ground under it, which hides its foot.
-                    c.sprite(&art.get(&format!("biomes/{biome}/blocks/{name}")), area.grow(ROOM), Colour::WHITE);
-                } else if let Some(s) = picture(x, y) {
-                    if let (Some(id), Some(cell)) = (ground.hem_id(x, y), ground.cell(x, y)) {
-                        // Half of each. One over the other would show between the points of the hem.
-                        let half = |s: Sprite, down: u16| (s.part(0, down, 64, 32), Area::new(area.x, area.y + down as f32, TILE, TILE / 2.0));
-                        for (s, a) in [half(s, 0), half(of_sheet(cell.material, id as u16), 32)] {
-                            c.sprite(&s, a, Colour::WHITE);
-                        }
-                    } else {
-                        c.sprite(&s, area, Colour::WHITE);
+                let Some(m) = ground.cell(x, y).map(|c| c.material) else {
+                    if let Some(name) = blocks.get(&(x, y)) {
+                        // Before the ground under it, which hides its foot.
+                        c.sprite(&art.get(&format!("biomes/{biome}/blocks/{name}")), area.grow(ROOM), Colour::WHITE);
                     }
+                    continue;
+                };
+                if let Some(s) = joins.picture(x, y) {
+                    c.sprite(&s, area, Colour::WHITE);
+                    continue;
+                }
+                let of_sheet = |id: u16| tile(&sheets[m as usize], id);
+                if joins.is_inside(x, y, m) {
+                    c.sprite(&of_sheet(version(m, INSIDE, x, y)), area, Colour::WHITE);
+                    continue;
+                }
+                let s = of_sheet(version(m, ground.tile_id(x, y) as u16, x, y));
+                if let Some(hem) = ground.hem_id(x, y) {
+                    // Half of each. One over the other would show between the points of the hem.
+                    let half = |s: Sprite, down: u16| (s.part(0, down, 64, 32), Area::new(area.x, area.y + down as f32, TILE, TILE / 2.0));
+                    for (s, a) in [half(s, 0), half(of_sheet(hem as u16), 32)] {
+                        c.sprite(&s, a, Colour::WHITE);
+                    }
+                } else {
+                    c.sprite(&s, area, Colour::WHITE);
                 }
             }
             columns.push(c.quads.len() as u32);
@@ -186,7 +183,7 @@ impl Scenery {
             v.gadgets(play, level, BIOMES[of(level)].thorns, 0.0, 1.0);
             v.goal(level, 0.0, false, true);
         }
-        Self { things: start..c.quads.len() as u32, quads: c.quads, props, columns }
+        Self { things: start..c.quads.len() as u32, quads: c.quads, props, columns, _made: joins.made }
     }
 
     /// The tiles between two distances from the level's left edge.
@@ -201,11 +198,41 @@ impl Scenery {
 /// `tools/make/make_bedrock.py` has the same list.
 const MORE_STONES: [(u16, &[u16]); 7] = [(9, &[58, 59, 60]), (1, &[61, 62]), (17, &[63, 68]), (25, &[69, 70]), (8, &[54]), (10, &[55]), (11, &[71])];
 
-/// One of the versions of a tile of bedrock, and always the same one in the same place.
-fn other_stones(id: u16, x: i32, y: i32) -> u16 {
+/// The place in its sheet of what is shown of a tile. Bedrock has more than one version of some, and it is always the same
+/// one in the same place.
+pub(super) fn version(m: Material, id: u16, x: i32, y: i32) -> u16 {
+    if m != Material::Bedrock {
+        return id;
+    }
     let more = MORE_STONES.iter().find(|m| m.0 == id).map_or(&[][..], |m| m.1);
     let one = (chance::at(x, y, 7) * (more.len() + 1) as f32) as usize;
     one.checked_sub(1).and_then(|i| more.get(i)).copied().unwrap_or(id)
+}
+
+/// The tiles of a kind of ground in a biome, eight to a row.
+pub(super) fn sheet(art: &Art, biome: &str, m: Material) -> Sprite {
+    let own = |name: &str| art.get(&format!("biomes/{biome}/terrain_{name}"));
+    match m {
+        Material::Rock => own("rock"),
+        Material::Wood => own("wood"),
+        // One row of its own.
+        Material::Pool => art.get("shared/pool"),
+        // Only one biome has any of its own, but in the builder it can be put anywhere.
+        Material::Rainbow => art.get("biomes/rainbow/terrain_rainbow"),
+        Material::Rubber => art.get("shared/terrain_rubber"),
+        Material::Bedrock => own("bedrock"),
+        Material::Cloud => art.get("shared/terrain_cloud"),
+    }
+}
+
+/// All of them, in the order of [`Material`].
+pub(super) fn sheets(art: &Art, biome: &str) -> [Sprite; 7] {
+    MATERIALS.map(|m| sheet(art, biome, m))
+}
+
+/// The tile at a place in a sheet.
+pub(super) fn tile(sheet: &Sprite, id: u16) -> Sprite {
+    sheet.part(id % 8 * 64, id / 8 * 64, 64, 64)
 }
 
 /// The colour of the middle of each material, in the order of [`Material`]. Bedrock is rock with stones in it.
@@ -770,7 +797,6 @@ mod tests {
         for biome in &BIOMES {
             let [rock, bedrock] = ["rock", "bedrock"].map(|m| art.get(&format!("biomes/{}/terrain_{m}", biome.key)));
             assert_eq!((bedrock.w(), bedrock.h()), (512.0, 640.0), "{}", biome.key);
-            let tile = |s: &Sprite, id: u16| s.part(id % 8 * 64, id / 8 * 64, 64, 64);
             // With air on any of the four sides or none, and every version of those there is.
             let plain = [9, 1, 10, 2, 17, 25, 18, 26, 8, 0, 11, 3, 16, 24, 19, 6];
             let more = MORE_STONES.iter().flat_map(|m| m.1.iter().map(|to| (m.0, *to)));
@@ -808,7 +834,7 @@ mod tests {
             for (x, y, _) in &level.shards {
                 assert_eq!(level.cell(*x, y - 1).unwrap().material, Material::Rock, "level {}", level.id);
                 let id = level.tile_id(*x, y - 1) as u16;
-                let over = rock.part(id % 8 * 64, id / 8 * 64, 64, 64);
+                let over = tile(&rock, id);
                 let ceiling = |x: i32, y: i32| y < 0 && art.alpha(&over, x as u32, (y + 64) as u32) == 255;
                 // From the rock down to the lowest of it in each column.
                 let foot = |s: &Sprite, x: i32| (-28..92).rev().find(|y| there(s, x, *y)).unwrap_or(-28);

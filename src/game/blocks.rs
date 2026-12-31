@@ -22,6 +22,15 @@ fn is_lone(level: &Level, x: i32, y: i32) -> bool {
         && !level.props.iter().any(|p| (p.x.floor() as i32, p.y) == (x, y))
 }
 
+/// The land under them, as if they were not there.
+pub fn without(level: &Level, blocks: &BTreeMap<(i32, i32), &'static str>) -> Level {
+    let mut ground = level.clone();
+    for (x, y) in blocks.keys() {
+        ground.cut(*x, *y, 1, 1);
+    }
+    ground
+}
+
 /// What to draw for each lone block. They take turns from left to right, so neighbours differ, and each
 /// level starts with a different one. The same level always comes out the same.
 ///

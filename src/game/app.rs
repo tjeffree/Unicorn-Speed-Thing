@@ -245,7 +245,7 @@ pub struct App {
     pub orders: Orders,
     /// Drawn in the corner when asked for.
     pub fps: String,
-    art: Arc<Art>,
+    pub art: Arc<Art>,
     /// The story's levels, then the carnival's courses, then the stars of the sky, and where the last two begin.
     levels: Vec<Arc<Level>>,
     carnival: usize,
@@ -456,6 +456,8 @@ impl App {
     }
 
     fn enter(&mut self, level: Arc<Level>, index: usize, title: String, hp: i32, mods: Mods, now: Instant) {
+        // The old one goes first, or there might not be room for the pictures of both.
+        self.scenery = Scenery::default();
         self.scenery = Scenery::new(&level, &self.art);
         self.orders.scenery = Some(std::mem::take(&mut self.scenery.quads));
         let mut play = Play::new(level.clone(), index, hp, mods, now);

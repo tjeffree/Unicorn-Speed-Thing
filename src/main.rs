@@ -321,7 +321,7 @@ impl Game {
             };
             self.app.text.set_scale(self.renderer.scale());
             self.app.draw(Instant::now());
-            self.renderer.finish(target, &self.app.canvas.quads, &self.app.canvas.steps, self.app.camera, &mut self.app.text);
+            self.renderer.finish(target, &self.app.canvas.quads, &self.app.canvas.steps, self.app.camera, &self.app.art, &mut self.app.text);
             if hurry {
                 self.renderer.wait_until_drawn();
                 late.drawn(now.elapsed().as_secs_f64(), refresh);
@@ -563,7 +563,7 @@ fn take_picture(cli: &Cli, path: &std::path::Path) -> Result<(), String> {
     app.text.set_scale(renderer.scale());
     app.draw(now);
     let target = renderer.begin().ok_or("nowhere to draw")?;
-    renderer.finish(target, &app.canvas.quads, &app.canvas.steps, app.camera, &mut app.text);
+    renderer.finish(target, &app.canvas.quads, &app.canvas.steps, app.camera, &app.art, &mut app.text);
     save_png(path, size, &renderer.read_picture()?)?;
     println!("{} drawn with {}: {} quads in {} calls", path.display(), renderer.adapter, app.canvas.quads.len(), app.canvas.steps.len());
     Ok(())

@@ -856,13 +856,7 @@ mod tests {
     }
 
     use super::*;
-
-    fn all() -> Vec<Arc<Level>> {
-        let mut all = crate::game::levels().unwrap();
-        all.extend(crate::game::courses().unwrap());
-        all.extend(crate::game::stars().unwrap());
-        all
-    }
+    use crate::game::every_level as all;
 
     fn cells(l: &Level) -> Vec<Option<Cell>> {
         (0..l.h).flat_map(|y| (0..l.w).map(move |x| (x, y))).map(|(x, y)| l.cell(x, y)).collect()

@@ -6,7 +6,7 @@ use super::super::menu::PALE;
 use super::super::save::clock;
 use super::super::story::DIFFICULTIES;
 use super::super::trace::Trace;
-use super::super::view::{BACKDROP_FALL, GOLD, INK, MIDDLE, View, backdrop, unicorn};
+use super::super::view::{self, BACKDROP_FALL, GOLD, INK, MIDDLE, View, backdrop, sheet, unicorn};
 use super::builder::{Builder, Button, DOCK, Edge, Field, Grip, Hand, Picked, SIDE, Sheet, TOP, Tap, Tool};
 use super::edit::{blot, span};
 use super::icons::{self, Icon};
@@ -283,16 +283,7 @@ fn picture(ui: &mut Ui, p: &Part, biome: usize, to: Area) {
     let first = ui.c.quads.len();
     let art = ui.art;
     let key = BIOMES[biome.min(BIOMES.len() - 1)].key;
-    let sheet = |m: Material| match m {
-        Material::Rock => art.get(&format!("biomes/{key}/terrain_rock")),
-        Material::Wood => art.get(&format!("biomes/{key}/terrain_wood")),
-        Material::Pool => art.get("shared/pool"),
-        Material::Rainbow => art.get("biomes/rainbow/terrain_rainbow"),
-        Material::Rubber => art.get("shared/terrain_rubber"),
-        Material::Bedrock => art.get(&format!("biomes/{key}/terrain_bedrock")),
-        Material::Cloud => art.get("shared/terrain_cloud"),
-    };
-    let tile = |ui: &mut Ui, m: Material, id: u16, x: f32, y: f32| ui.c.sprite(&sheet(m).part(id % 8 * 64, id / 8 * 64, 64, 64), Area::new(x * 64.0, y * 64.0, 64.0, 64.0), Colour::WHITE);
+    let tile = |ui: &mut Ui, m: Material, id: u16, x: f32, y: f32| ui.c.sprite(&view::tile(&sheet(art, key, m), id), Area::new(x * 64.0, y * 64.0, 64.0, 64.0), Colour::WHITE);
     match p.stuff {
         Stuff::Hills => {
             for (id, x, y) in [(64, 0.0, 0.0), (66, 1.0, 0.0), (65, 0.0, 1.0), (67, 1.0, 1.0)] {

@@ -5,6 +5,7 @@
 
 use super::art::{Art, LAYER, MASK_SIZE};
 use super::canvas::Area;
+use super::made::{Fresh, SIDE};
 use super::text::{GLYPHS, Type};
 use bytemuck::{Pod, Zeroable};
 use serde::{Deserialize, Serialize};
@@ -43,6 +44,8 @@ pub const IN_WORLD: u32 = 1 << 16;
 pub const GRADED: u32 = 1 << 17;
 /// Set on what keeps its colours when the world turns into a photograph.
 pub const VIVID: u32 = 1 << 18;
+/// A picture that has one pixel where the others have two by two, so it is small sooner when seen from afar.
+pub const FINE: u32 = 1 << 19;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum VSync {
@@ -103,6 +106,7 @@ pub struct Renderer {
     pipeline: wgpu::RenderPipeline,
     bind_group: wgpu::BindGroup,
     view: wgpu::Buffer,
+    sprites: wgpu::Texture,
     glyphs: wgpu::Texture,
     fresh: wgpu::Buffer,
     fixed: wgpu::Buffer,
@@ -177,13 +181,13 @@ impl Renderer {
     ) -> Self {
         let info = adapter.get_info();
         let read = wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST;
-        let sprites = texture(&device, "sprites", (LAYER, LAYER, art.sheets.len() as u32), wgpu::TextureFormat::Rgba8Unorm, read);
+        let sprites = texture(&device, "sprites", (LAYER, LAYER, art.layers()), wgpu::TextureFormat::Rgba8Unorm, read);
         for (i, sheet) in art.sheets.iter().enumerate() {
-            fill(&queue, &sprites, i as u32, (LAYER, LAYER), 4, sheet);
+            fill(&queue, &sprites, (0, 0, i as u32), (LAYER, LAYER), 4, sheet);
         }
         let masks = texture(&device, "masks", (MASK_SIZE.0, MASK_SIZE.1, art.masks.len() as u32), wgpu::TextureFormat::R8Unorm, read);
         for (i, mask) in art.masks.iter().enumerate() {
-            fill(&queue, &masks, i as u32, MASK_SIZE, 1, mask);
+            fill(&queue, &masks, (0, 0, i as u32), MASK_SIZE, 1, mask);
         }
         let glyphs = texture(&device, "glyphs", (GLYPHS, GLYPHS, 1), wgpu::TextureFormat::R8Unorm, read);
         let view = buffer(&device, "view", size_of::<View>() as u64, wgpu::BufferUsages::UNIFORM);
@@ -245,6 +249,7 @@ impl Renderer {
             pipeline,
             bind_group,
             view,
+            sprites,
             glyphs,
             fresh: quads("fresh quads", 4096),
             fixed: quads("fixed quads", 1024),
@@ -338,15 +343,13 @@ impl Renderer {
         Some(Target { surface: Some(surface), view })
     }
 
-    pub fn finish(&mut self, target: Target, quads: &[Quad], steps: &[Step], camera: Camera, text: &mut Type) {
-        for (area, pixels) in text.take_new() {
-            let (x, y, w, h) = area;
-            self.queue.write_texture(
-                wgpu::TexelCopyTextureInfo { origin: wgpu::Origin3d { x, y, z: 0 }, ..self.glyphs.as_image_copy() },
-                &pixels,
-                wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w), rows_per_image: None },
-                wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
-            );
+    pub fn finish(&mut self, target: Target, quads: &[Quad], steps: &[Step], camera: Camera, art: &Art, text: &mut Type) {
+        for ((x, y, w, h), pixels) in text.take_new() {
+            fill(&self.queue, &self.glyphs, (x, y, 0), (w, h), 1, &pixels);
+        }
+        for Fresh { sprite, pixels } in art.take_new() {
+            let corner = (sprite.uv[0] as u32, sprite.uv[1] as u32, sprite.kind >> 8 & 0xff);
+            fill(&self.queue, &self.sprites, corner, (SIDE as u32, SIDE as u32), 4, bytemuck::cast_slice(&pixels[..]));
         }
         let half_size = [SCREEN.0 * 0.5, SCREEN.1 * 0.5];
         let view = View { half_size, camera: [camera.x, camera.y], zoom: camera.zoom, sepia: camera.sepia };
@@ -542,9 +545,10 @@ fn texture(device: &wgpu::Device, label: &str, size: (u32, u32, u32), format: wg
     })
 }
 
-fn fill(queue: &wgpu::Queue, t: &wgpu::Texture, layer: u32, size: (u32, u32), bytes: u32, pixels: &[u8]) {
+/// Puts a picture into a texture, with its corner so far across and down a layer.
+fn fill(queue: &wgpu::Queue, t: &wgpu::Texture, (x, y, z): (u32, u32, u32), size: (u32, u32), bytes: u32, pixels: &[u8]) {
     queue.write_texture(
-        wgpu::TexelCopyTextureInfo { origin: wgpu::Origin3d { x: 0, y: 0, z: layer }, ..t.as_image_copy() },
+        wgpu::TexelCopyTextureInfo { origin: wgpu::Origin3d { x, y, z }, ..t.as_image_copy() },
         pixels,
         wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(size.0 * bytes), rows_per_image: None },
         wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },

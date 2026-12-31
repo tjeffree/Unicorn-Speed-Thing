@@ -4,6 +4,7 @@
 use super::assets;
 use super::canvas::Colour;
 use super::gfx::{MASK, SPRITE};
+use super::made::{Fresh, Made, Making, Pixels};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -47,6 +48,7 @@ pub struct Art {
     pub sheets: Vec<Vec<u8>>,
     pub masks: Vec<Vec<u8>>,
     sprites: HashMap<&'static str, Sprite>,
+    made: Making,
 }
 
 pub struct Picture {
@@ -117,7 +119,7 @@ impl Art {
         // Tallest first packs best; names break ties so the result is always the same.
         pictures.sort_by(|a, b| (b.0.h, b.0.w, a.0.name).cmp(&(a.0.h, a.0.w, b.0.name)));
 
-        let mut art = Art { sheets: Vec::new(), masks: Vec::new(), sprites: HashMap::new() };
+        let mut art = Art { sheets: Vec::new(), masks: Vec::new(), sprites: HashMap::new(), made: Making::default() };
         let (mut x, mut y, mut row) = (0, LAYER, 0);
         for (p, colour) in pictures {
             let key = p.name.trim_start_matches("images/").trim_end_matches(".png");
@@ -155,8 +157,35 @@ impl Art {
 
     /// How solid one pixel of a picture is.
     pub fn alpha(&self, s: &Sprite, x: u32, y: u32) -> u8 {
+        self.pixel(s, x, y)[3]
+    }
+
+    /// How many sheets the graphics card needs. The last is for what is made while the game runs.
+    pub fn layers(&self) -> u32 {
+        self.sheets.len() as u32 + 1
+    }
+
+    /// One pixel of a picture, its colour already multiplied by how solid it is.
+    pub fn pixel(&self, s: &Sprite, x: u32, y: u32) -> [u8; 4] {
+        let at = (((s.uv[1] as u32 + y) * LAYER + s.uv[0] as u32 + x) * 4) as usize;
         let sheet = &self.sheets[(s.kind >> 8 & 0xff) as usize];
-        sheet[(((s.uv[1] as u32 + y) * LAYER + s.uv[0] as u32 + x) * 4 + 3) as usize]
+        [sheet[at], sheet[at + 1], sheet[at + 2], sheet[at + 3]]
+    }
+
+    /// To be called before a level's pictures are made.
+    pub fn begin(&self) {
+        self.made.begin();
+    }
+
+    /// A picture that is not in `assets/`, by a number that says exactly what it shows: see [`super::made`]. `draw` makes
+    /// it if it is not there yet, or says that none is needed.
+    pub fn make(&self, number: u128, draw: impl FnOnce() -> Option<Box<Pixels>>) -> Option<Made> {
+        self.made.get(self.sheets.len(), number, draw)
+    }
+
+    /// The pictures made since this was last asked, for the graphics card.
+    pub fn take_new(&self) -> Vec<Fresh> {
+        self.made.take_new()
     }
 
     /// The average colour of a picture, not counting where it is see-through.
@@ -188,3 +217,7 @@ impl Art {
         self.find(name).unwrap_or_else(|| panic!("there is no picture called {name}"))
     }
 }
+
+/// Unpacked once for all the tests that only look at it.
+#[cfg(test)]
+pub(crate) static ART: std::sync::LazyLock<Art> = std::sync::LazyLock::new(Art::load);

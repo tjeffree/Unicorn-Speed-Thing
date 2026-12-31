@@ -1,4 +1,16 @@
-## New in 1.4.0: the game updates itself
+## New in 1.4.1: tidier ground
+
+Rock and wood used to meet in a straight cut. Now they join up:
+
+- Where the wood grew there, stones lie across the line between the two.
+- Where somebody built it, as at the carnival, a strip of trim runs along it.
+- It works in the level builder too, while you draw.
+
+Rubber and rainbow ground have had small repairs, and the fallen logs in the pine forest are round at both ends.
+
+It only looks different. Your times still count, and so do all the codes for levels and groups.
+
+### New in 1.4.0: the game updates itself
 
 When there is a new version, there is a button for it at the bottom of the title screen. It downloads the new version while
 you play on. Then restart the game, or just start it again another day.
@@ -7,14 +19,8 @@ you play on. Then restart the game, or just start it again another day.
   so that you can download it yourself.
 - To find out, the game asks GitHub for the latest version once, as it starts. It sends nothing about you. You can turn this
   off with *Look for new versions* in the settings.
-- The title screen shows which version you have, in the bottom right corner.
 
-This is the last version you have to fetch by hand. Your times, levels and settings are as you left them.
-
-### New in 1.3.0: music in the menus
-
-The title screen and the menus have three tunes: *Eight Notes*, the game's own, in a new recording, and *Starlight* and
-*Meadow*, which are new. *Song* in the settings shows what is playing, and changing it skips to the next one.
+If you have 1.3.0 or older, fetch this version by hand. After that the game does it for you.
 
 ## Installing
 

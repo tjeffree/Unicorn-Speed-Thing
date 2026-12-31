@@ -454,6 +454,10 @@ impl Builder {
         if (level.w, level.h) != (self.level.w, self.level.h) {
             self.racers.start_over();
         }
+        if level.biome != self.level.biome {
+            // Nothing in it is of any use to the new one, and there might not be room for the pictures of both.
+            self.scenery = Scenery::default();
+        }
         self.level = level.clone();
         self.scenery = Scenery::new(&level, art);
         self.upload = Some(std::mem::take(&mut self.scenery.quads));

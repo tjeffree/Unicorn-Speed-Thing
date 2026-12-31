@@ -26,6 +26,13 @@ pub enum Material {
     Cloud,
 }
 
+impl Material {
+    /// Whether it has edges of its own, and so has the ground it stands on.
+    pub fn is_soft(self) -> bool {
+        matches!(self, Material::Rubber | Material::Cloud)
+    }
+}
+
 /// The names of what a slope can be made of, as levels spell them.
 fn slope_material(word: &str) -> Result<Material, String> {
     Ok(match word {
@@ -262,10 +269,10 @@ pub struct Level {
 }
 
 /// Which sides of a tile are open, and which inner corners are notched.
-const TOP: u8 = 1;
-const RIGHT: u8 = 2;
-const BOTTOM: u8 = 4;
-const LEFT: u8 = 8;
+pub const TOP: u8 = 1;
+pub const RIGHT: u8 = 2;
+pub const BOTTOM: u8 = 4;
+pub const LEFT: u8 = 8;
 const TL: u8 = 16;
 const TR: u8 = 32;
 const BL: u8 = 64;
@@ -288,6 +295,15 @@ const SHAPES: [(u8, u8); 47] = [
     (TOP | RIGHT | BOTTOM | LEFT, 6), (TOP | RIGHT | LEFT, 3),
 ];
 
+/// The place in a sheet of the tile with just these sides open and corners notched, which there has to be.
+pub const fn place(open: u8) -> u8 {
+    let mut i = 0;
+    while SHAPES[i].0 != open {
+        i += 1;
+    }
+    SHAPES[i].1
+}
+
 impl Slope {
     /// Pictures for the slope tile itself and for the tile under it.
     fn tiles(self) -> (u8, u8) {
@@ -302,7 +318,7 @@ impl Slope {
     }
 
     /// Distance from the tile's top to the surface at its left and right edges.
-    fn tops(self) -> (f64, f64) {
+    pub fn tops(self) -> (f64, f64) {
         match self {
             Slope::Up45 => (64.0, 0.0),
             Slope::Down45 => (0.0, 64.0),
@@ -605,6 +621,16 @@ impl Level {
         self.index(x, y).and_then(|i| self.cells[i])
     }
 
+    /// All of them, row by row from the top.
+    pub fn cells(&self) -> &[Option<Cell>] {
+        &self.cells
+    }
+
+    /// The same, but past the edges the outermost ones carry on.
+    pub fn nearest(&self, x: i32, y: i32) -> Option<Cell> {
+        self.cell(x.clamp(0, self.w - 1), y.clamp(0, self.h - 1))
+    }
+
     pub fn cell_at(&self, p: V2) -> Option<Cell> {
         self.cell((p.x / TILE).floor() as i32, (p.y / TILE).floor() as i32)
     }
@@ -615,7 +641,7 @@ impl Level {
         y >= 0 && self.cell(x.clamp(0, self.w - 1), y.min(self.h - 1)).is_some()
     }
 
-    fn slope_at(&self, x: i32, y: i32) -> Option<Slope> {
+    pub fn slope_at(&self, x: i32, y: i32) -> Option<Slope> {
         self.cell(x, y).and_then(|c| c.slope)
     }
 
@@ -683,8 +709,7 @@ impl Level {
 
     /// Rubber has edges of its own, and so has the ground it stands on. The same goes for cloud.
     fn apart(&self, x: i32, y: i32) -> Option<Material> {
-        let cell = self.cell(x.clamp(0, self.w - 1), y.clamp(0, self.h - 1));
-        cell.map(|c| c.material).filter(|m| matches!(m, Material::Rubber | Material::Cloud))
+        self.nearest(x, y).map(|c| c.material).filter(|m| m.is_soft())
     }
 
     /// Whether nobody can blink through this tile. Over the top of the level it goes by the top row, as [`Self::profile`]

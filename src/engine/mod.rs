@@ -9,6 +9,7 @@ pub mod clipboard;
 pub mod gfx;
 pub mod input;
 pub mod late;
+pub mod made;
 pub mod records;
 pub mod song;
 pub mod still;

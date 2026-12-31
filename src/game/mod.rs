@@ -11,6 +11,7 @@ pub mod crowd;
 pub mod cushion;
 pub mod gifts;
 pub mod hud;
+pub mod joins;
 pub mod map;
 pub mod menu;
 pub mod nightsky;
@@ -44,6 +45,12 @@ pub fn levels() -> Result<Vec<Arc<Level>>, String> {
 /// Every course of the carnival, in order.
 pub fn courses() -> Result<Vec<Arc<Level>>, String> {
     read("courses/")
+}
+
+/// Every level there is, for tests that go through them all.
+#[cfg(test)]
+pub(crate) fn every_level() -> Vec<Arc<Level>> {
+    [levels(), courses(), stars()].into_iter().flat_map(Result::unwrap).collect()
 }
 
 /// Whether the night sky is in this build: see `[features]` in `Cargo.toml`. Without it there are no levels of it, so its page

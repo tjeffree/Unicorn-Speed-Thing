@@ -177,7 +177,7 @@ pub fn ease(base: &Plan, drawn: &BTreeSet<(i32, i32)>, material: Material) -> Pl
     for (&(x, y, rises), &m) in &steps {
         let up = if rises { 1 } else { -1 };
         // The horn does not stick to rubber, and what runs into it is to be thrown back.
-        if y < 1 || !p.is_floor(x + up, y) || matches!(p.tile(x + up, y).material(), Some(Material::Rubber | Material::Cloud)) {
+        if y < 1 || !p.is_floor(x + up, y) || p.tile(x + up, y).material().is_some_and(Material::is_soft) {
             continue;
         }
         let long = (0..4).take_while(|k| room(x - up * k, y)).count() as i32;

@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use unicorn::chance;
 use unicorn::engine::art::Art;
 use unicorn::engine::audio::Audio;
-use unicorn::engine::gfx::STROKE;
+use unicorn::engine::gfx::{SPRITE, STROKE};
 use unicorn::engine::input::{Button, Happened, KeyCode as K, What};
 use unicorn::game::app::{App, Page};
 use unicorn::game::build::builder::{Builder, Edge, Sheet, Tap, Tool};
@@ -46,6 +46,20 @@ impl Player {
         assert_eq!(p.app.page, Page::Workshop);
         p.tap(K::Enter);
         assert_eq!(p.app.page, Page::Builder);
+        p
+    }
+
+    /// With a level from the clipboard.
+    fn changing(plan: &Plan) -> Self {
+        let mut p = Self::with(Shelf::nowhere());
+        p.app.clipboard.set(&plan.to_text());
+        p.app.open(Page::Workshop);
+        p.frame(16, &[]);
+        for k in [K::ArrowRight, K::Enter, K::ArrowRight, K::Enter] {
+            p.tap(k);
+        }
+        assert_eq!((p.app.library().levels.len(), p.app.page), (1, Page::Builder));
+        assert_eq!(p.plan().size(), plan.size());
         p
     }
 
@@ -351,6 +365,32 @@ fn bedrock_is_drawn_like_any_land() {
     p.tap(K::KeyQ);
     p.drag(&[(20, 4), (24, 4)], false);
     assert!((20..=24).all(|x| p.plan().tile(x, 4) == bedrock(None)), "Q takes whatever is under the pointer");
+}
+
+/// Where two kinds of ground meet, the tiles are made while the level is drawn, and seen at once.
+#[test]
+fn kinds_of_ground_join_up_while_they_are_drawn() {
+    let mut p = Player::drawing();
+    p.see_all();
+    // The pictures in the last scenery to be uploaded that are on the sheet for those.
+    let sheet = ART.layers() - 1;
+    let joined = |p: &mut Player| {
+        let quads = p.app.orders.scenery.take().expect("it is drawn anew");
+        quads.iter().filter(|q| q.kind & 0xff == SPRITE && q.kind >> 8 & 0xff == sheet).map(|q| (q.centre[0] as i32 / 64, q.centre[1] as i32 / 64)).collect::<Vec<_>>()
+    };
+    p.tap(K::Digit2);
+    p.drag(&[(20, 12), (30, 12)], false);
+    assert_eq!(joined(&mut p), [], "there is only rock so far");
+    p.tap(K::Digit3);
+    p.drag(&[(24, 12), (26, 12)], false);
+    let there = joined(&mut p);
+    assert!(there.contains(&(23, 12)) && there.contains(&(24, 12)) && there.contains(&(27, 12)), "{there:?}");
+    assert!(!there.contains(&(21, 12)) && !there.contains(&(25, 12)), "{there:?}");
+    p.with_key(K::ControlLeft, K::KeyZ);
+    assert_eq!(joined(&mut p), [], "undone");
+    p.with_key(K::ControlLeft, K::KeyY);
+    assert_eq!(joined(&mut p), there, "and done again");
+    assert!(!p.app.art.take_new().is_empty(), "the graphics card has not got them yet");
 }
 
 #[test]
@@ -809,6 +849,33 @@ fn every_tool_has_a_button() {
     assert_eq!(p.plan().tiles().iter().filter(|t| !t.is_air()).count() - Plan::fresh().tiles().iter().filter(|t| !t.is_air()).count(), 24);
 }
 
+/// There is only room for so many of those tiles. When a huge level goes somewhere else it needs new ones for all of it.
+#[test]
+fn a_big_level_can_move_to_another_place_with_all_its_joins() {
+    let mut plan = Plan::blank(MOST.0, MOST.1);
+    plan.fill((0, 9, MOST.0, MOST.1 - 9), ROCK);
+    for n in 0..4000 {
+        let at = |k: u32, most: i32| (chance::at(n, 1, k) * most as f32) as i32;
+        plan.fill((at(1, MOST.0 - 4), 12 + at(2, MOST.1 - 16), 1 + at(3, 4), 1 + at(4, 4)), Tile::flat(Material::Wood));
+    }
+    (plan.spawn, plan.goal) = ((5, 9), (480, 9));
+    let mut p = Player::changing(&plan);
+    let sheet = ART.layers() - 1;
+    let joined = |p: &mut Player| {
+        let quads = p.app.orders.scenery.take().expect("it is drawn anew");
+        quads.iter().filter(|q| q.kind & 0xff == SPRITE && q.kind >> 8 & 0xff == sheet).count()
+    };
+    let before = joined(&mut p);
+    p.press(Tap::Open(Sheet::About));
+    p.press(Tap::Biome(2));
+    let after = joined(&mut p);
+    p.tap(K::Escape);
+    // A shuffle makes all of it once more, and by now there is room for certain.
+    p.tap(K::KeyK);
+    assert_eq!(after, joined(&mut p), "some were left out at first");
+    assert!(before > 10_000 && after * 10 > before * 9, "{before}, then {after}");
+}
+
 /// Every stroke makes the level anew, so on the biggest there is that has to be quick, with unicorns running as well.
 #[test]
 fn drawing_on_the_biggest_level_keeps_up() {
@@ -818,16 +885,7 @@ fn drawing_on_the_biggest_level_keeps_up() {
         plan.fill((y % 60 + 20, y, 6, 3), Tile::AIR);
     }
     (plan.spawn, plan.goal) = ((5, 9), (480, 193));
-    let mut p = Player::with(Shelf::nowhere());
-    p.app.clipboard.set(&plan.to_text());
-    p.app.open(Page::Workshop);
-    p.frame(16, &[]);
-    p.tap(K::ArrowRight);
-    p.tap(K::Enter);
-    p.tap(K::ArrowRight);
-    p.tap(K::Enter);
-    assert_eq!((p.app.library().levels.len(), p.app.page), (1, Page::Builder));
-    assert_eq!(p.plan().size(), MOST);
+    let mut p = Player::changing(&plan);
     p.tap(K::KeyT);
     p.wait(1500);
     p.tap(K::Digit2);
