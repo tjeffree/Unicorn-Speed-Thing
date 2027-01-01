@@ -1,7 +1,7 @@
 //! What a frame is drawn onto: turns pictures, boxes and shapes into quads.
 
 use super::art::Sprite;
-use super::gfx::{Camera, DISC, FRAME, GRADED, IN_WORLD, Quad, RAINBOW, RING, SCREEN, SOLID, SPRITE, STROKE, Step, VIVID, WHITE};
+use super::gfx::{Camera, DISC, FRAME, GOO, GRADED, IN_WORLD, Quad, RAINBOW, RING, SCREEN, SOLID, SPRITE, STROKE, Step, VIVID, WATER, WHITE};
 use std::ops::Range;
 
 /// Red, green, blue and opacity, as stored in pictures.
@@ -70,6 +70,22 @@ impl Area {
         (self.x + self.w * 0.5, self.y + self.h * 0.5)
     }
 }
+
+/// The parts water is drawn in: what is behind whoever is in it, what is in front of them along with the bed, and only the bed.
+/// Then a wave as high as a house, what blows ahead of it, and what blows over its back. For those the colour is as solid as
+/// the wave has curled over, and as it is near.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Body {
+    Back,
+    Front,
+    Sand,
+    Tide,
+    Mist,
+    Lee,
+}
+
+/// The row of art pixels that the surface of water is in when it is calm, counting from the mark over it.
+pub const WATER_LEVEL: i32 = 64;
 
 #[derive(Default)]
 pub struct Canvas {
@@ -241,6 +257,21 @@ impl Canvas {
     /// A stroke striped like a rainbow, red on the left of the way it goes.
     pub fn rainbow(&mut self, from: (f32, f32), to: (f32, f32), thick: f32, fade: f32) {
         self.line(from, to, thick, Colour::WHITE.fade(fade), RAINBOW);
+    }
+
+    /// Some columns of water that are equally high, or another of its parts. `art` is where its corners are in art pixels: how far
+    /// along the lake, how far down from a mark that is [`WATER_LEVEL`] over the surface, and the same for the far corner, which is at the bed.
+    /// What moves in the water goes by `time`, in seconds, and comes round again every 4096 sixtieths.
+    pub fn water(&mut self, a: Area, art: [u16; 4], c: Colour, body: Body, time: f32) {
+        let clock = (time * 60.0) as u32;
+        self.push(a, art, c.bytes([255; 3]), WATER | (body as u32) << 8 | (clock & 0xfff) << 20);
+    }
+
+    /// Part of a toxic pool. `art` is where its corners are in art pixels of the world. It either has its surface at the top or goes
+    /// on up under something. What moves in it goes by `time`, as in water.
+    pub fn goo(&mut self, a: Area, art: [u16; 4], open: bool, time: f32) {
+        let clock = (time * 60.0) as u32;
+        self.push(a, art, [255; 4], GOO | (open as u32) << 8 | (clock & 0xfff) << 20);
     }
 
     /// A frame whose corners keep their size while its middle stretches.

@@ -92,6 +92,11 @@ impl Records {
         self.best.get(level).copied()
     }
 
+    /// How many of these levels have been finished.
+    pub fn finished(&self, levels: &[Arc<Level>]) -> usize {
+        levels.iter().filter(|l| self.best(&l.id).is_some()).count()
+    }
+
     /// Keeps the time if it is the best yet, and says whether it was.
     pub fn submit(&mut self, level: &str, ticks: u32) -> bool {
         let better = ticks > 0 && self.best(level).is_none_or(|b| ticks < b);
@@ -124,12 +129,12 @@ pub struct Kept {
 
 impl Kept {
     pub fn new(level: &Level, tape: &Tape) -> Self {
-        Self { mark: level.mark, rules: RULES, tape: tape.to_text() }
+        Self { mark: level.mark, rules: tape.rules, tape: tape.to_text() }
     }
 
     /// The recording, if it is still true: a finish in this many ticks.
     pub fn finish(&self, level: &Arc<Level>, hp: i32, mods: &Mods, ticks: u32) -> Option<Tape> {
-        let tape = Tape::from_text(&self.tape)?;
+        let tape = Tape::from_text(&self.tape)?.by_rules(self.rules);
         if self.mark == level.mark && self.rules == RULES {
             return Some(tape);
         }
@@ -167,9 +172,26 @@ pub enum Which {
     Show,
     /// The whole night sky.
     Sky,
+    /// The whole chapter on water.
+    Lake,
 }
 
-/// A finished run of the story, of the carnival's whole show, or of the whole sky.
+impl Which {
+    /// All of them, in the order their levels are in the game's list.
+    pub const ALL: [Self; 4] = [Self::Story, Self::Show, Self::Sky, Self::Lake];
+
+    /// Where its levels are, and the times to beat on them.
+    pub fn folder(self) -> &'static str {
+        match self {
+            Self::Story => "levels/",
+            Self::Show => "courses/",
+            Self::Sky => "sky/",
+            Self::Lake => "water/",
+        }
+    }
+}
+
+/// A finished run of the story, or of everything in one of the chapters besides it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Done {
     pub hp: i32,
@@ -215,6 +237,8 @@ pub struct Runs {
     pub show: Option<Open>,
     /// And for the night sky.
     pub sky: Option<Open>,
+    /// And for the chapter on water.
+    pub lake: Option<Open>,
     pub done: Vec<Done>,
     /// Runs through groups of the player's own levels, and the best through each. They are no business of the story's, so
     /// they are not among the others.
@@ -229,12 +253,15 @@ impl Runs {
             Which::Story => &mut self.open,
             Which::Show => &mut self.show,
             Which::Sky => &mut self.sky,
+            Which::Lake => &mut self.lake,
         }
     }
 
-    /// The quickest finished run of this many levels with this much health.
-    pub fn best(&self, hp: i32, levels: usize) -> Option<&Done> {
-        self.done.iter().filter(|d| d.hp == hp && d.splits.len() == levels).min_by_key(|d| d.ticks)
+    /// The quickest finished run through these levels with this much health. It goes by how many there are and by the first
+    /// one, for some may have got another name or place since.
+    pub fn best(&self, hp: i32, levels: &[Arc<Level>]) -> Option<&Done> {
+        let these = |d: &&Done| d.splits.len() == levels.len() && d.splits.first().zip(levels.first()).is_some_and(|(s, l)| s.0 == l.id);
+        self.done.iter().filter(|d| d.hp == hp).filter(these).min_by_key(|d| d.ticks)
     }
 }
 

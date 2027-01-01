@@ -40,6 +40,7 @@ use unicorn::sim::{Outcome, PLAY_RATE, Sim};
 
 const COURSES: &str = "assets/courses";
 const STARS: &str = "assets/sky";
+const LAKES: &str = "assets/water";
 /// How far off a press has to work to count as an easy one, in ticks.
 const EASY: i64 = 7;
 /// The author's time, as a share of the best line found, which nobody but a machine will play; and what stands in for
@@ -59,7 +60,11 @@ fn find(what: &str) -> PathBuf {
         return path;
     }
     let id = two_digits(what);
-    let folder = if what.starts_with('s') { STARS } else { COURSES };
+    let folder = match what.chars().next() {
+        Some('s') => STARS,
+        Some('w') => LAKES,
+        _ => COURSES,
+    };
     let files = std::fs::read_dir(folder).expect("run this from the project folder");
     let files = files.map(|f| f.unwrap().path());
     files.into_iter().find(|p| id_of(&p.file_name().unwrap().to_string_lossy()) == id).unwrap_or_else(|| panic!("there is no course {what}"))
@@ -84,7 +89,8 @@ fn tell(level: &Arc<Level>, tape: &Tape) -> (String, f64, i32, Vec<unicorn::sim:
 /// The script that stands for how a level is meant to be played, if there is one.
 fn meant(level: &Level) -> Option<Vec<String>> {
     let lines = |t: &str| t.lines().map(|l| l.split('#').next().unwrap().trim().to_string()).filter(|l| !l.is_empty()).collect::<Vec<_>>();
-    let script = std::fs::read_to_string(format!("tests/sky/{}.txt", level.id)).map(|t| lines(&t)).ok();
+    let folder = if level.is_lake() { "water" } else { "sky" };
+    let script = std::fs::read_to_string(format!("tests/{folder}/{}.txt", level.id)).map(|t| lines(&t)).ok();
     script.or_else(|| (!level.fast.is_empty() && !level.fast[0].starts_with("tape ")).then(|| level.fast.clone()))
 }
 
@@ -286,9 +292,11 @@ fn main() {
             continue;
         };
         // Most of the polish goes on what is left once the pointless presses are gone.
-        let line = tidy(&level, 5, &none, &line, 12);
-        let line = polish(&level, 5, &none, &line, seconds);
-        let line = tidy(&level, 5, &none, &line, 1);
+        // On the water nobody has to be hurt to be quick, so there a hurt spoils a line.
+        let hearts = if level.is_lake() { 1 } else { 5 };
+        let line = tidy(&level, hearts, &none, &line, 12);
+        let line = polish(&level, hearts, &none, &line, seconds);
+        let line = tidy(&level, hearts, &none, &line, 1);
         let (does, fastest, hp, path) = tell(&level, &line);
         let secs = |t: u32| t as f64 / PLAY_RATE.hz() as f64;
         println!("   {:.2} s, {} presses, health {hp} of 5, fastest {fastest:.0}: {does}", secs(line.ticks()), line.presses());

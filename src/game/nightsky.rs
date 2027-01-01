@@ -2,17 +2,20 @@
 //! of the sky, where every level is a star, and finishing them draws the lines between them.
 
 use super::app::{Do, Page, TRIAL_HP};
-use super::menu::{BUTTON_HEIGHT, PALE, Pen};
-use super::pages::Sheet;
-use super::save::{Medal, Medals, Records, Runs, Which, clock, long_clock};
+use super::menu::PALE;
+use super::pages::{Chapter, Sheet, foot, result};
+use super::save::{Medal, Records, Which, clock, long_clock};
 use super::view::{GOLD, dice, mix};
 use crate::engine::canvas::{Area, Colour};
 use crate::engine::gfx::SCREEN;
 use crate::engine::text::{Align, Face, Style};
 use crate::sim::level::Level;
-use std::collections::BTreeMap;
 use std::ops::Range;
 use std::sync::Arc;
+
+pub const NAME: &str = "The Night Sky";
+/// Of its name, where it stands among others.
+pub const COLOUR: Colour = Colour::hex(0xC3B4FF);
 
 /// Levels to a constellation.
 pub const GROUP: usize = 4;
@@ -120,7 +123,7 @@ fn groups(stars: usize) -> impl Iterator<Item = Range<usize>> {
 
 /// Which constellations can be played. Two of the four in one open the next, and the last wants twenty-four from anywhere.
 pub fn open(stars: &[Arc<Level>], records: &Records) -> usize {
-    let done = |some: Range<usize>| stars[some].iter().filter(|l| records.best(&l.id).is_some()).count();
+    let done = |some: Range<usize>| records.finished(&stars[some]);
     let mut open = 0;
     for g in groups(stars.len()) {
         let may = match g.start {
@@ -151,16 +154,6 @@ pub fn label(id: &str) -> Option<String> {
     place(id).map(|n| format!("{}.{}", NUMERALS[n / GROUP], n % GROUP + 1))
 }
 
-/// Everything on the page.
-pub struct Chart<'a> {
-    pub stars: &'a [Arc<Level>],
-    /// The first one's place in the list of all levels.
-    pub first: usize,
-    pub medals: &'a BTreeMap<String, Medals>,
-    pub records: &'a Records,
-    pub runs: &'a Runs,
-}
-
 /// Nothing but sky: the lights of the nebula, a long way off, and small stars that are in no figure.
 fn behind(p: Sheet) {
     let whole = Area::new(0.0, 0.0, SCREEN.0, SCREEN.1);
@@ -177,15 +170,15 @@ fn behind(p: Sheet) {
     }
 }
 
-pub fn page(p: Sheet, c: &Chart) {
+pub fn page(p: Sheet, c: &Chapter) {
     behind(p);
-    p.text.line(p.canvas, "The Night Sky", 60.0, 22.0, Align::Left, Style::new(46.0, GOLD).outlined(3.0));
-    let open = open(c.stars, c.records);
-    let done = c.stars.iter().filter(|l| c.records.best(&l.id).is_some()).count();
-    let said = if done == c.stars.len() {
+    p.text.line(p.canvas, NAME, 60.0, 22.0, Align::Left, Style::new(46.0, GOLD).outlined(3.0));
+    let open = open(c.levels, c.records);
+    let done = c.records.finished(c.levels);
+    let said = if done == c.levels.len() {
         "Every star is lit".to_string()
-    } else if open >= c.stars.len() {
-        format!("{done} of {} stars are lit", c.stars.len())
+    } else if open >= c.levels.len() {
+        format!("{done} of {} stars are lit", c.levels.len())
     } else {
         "Finish two levels of a constellation, and the next one comes out".into()
     };
@@ -195,56 +188,49 @@ pub fn page(p: Sheet, c: &Chart) {
         Some(Do::Trial(i)) if i >= c.first => Some(i - c.first),
         _ => None,
     };
-    for (n, g) in groups(c.stars.len()).enumerate().take(ALL.len()) {
+    for (n, g) in groups(c.levels.len()).enumerate().take(ALL.len()) {
         constellation(p, c, n, g, open);
     }
 
     const FOOT: f32 = 992.0;
-    let mut x = 60.0;
-    let mut button = |p: &mut Pen<Do>, words: &str, wide: f32, what: Do| {
-        p.button(Area::new(x, FOOT, wide, BUTTON_HEIGHT), words, what);
-        x += wide + 14.0;
-    };
-    button(p, "Back", 180.0, Do::Open(Page::Main));
-    if open >= c.stars.len() {
-        button(p, "The Whole Sky", 340.0, Do::Whole(Which::Sky));
+    let mut list = vec![("Back", 180.0, Do::Open(Page::More))];
+    if open >= c.levels.len() {
+        list.push(("The Whole Sky", 340.0, Do::Whole(Which::Sky)));
         if c.runs.sky.is_some() {
-            button(p, "Carry on", 260.0, Do::Again(Which::Sky));
+            list.push(("Carry on", 260.0, Do::Again(Which::Sky)));
         }
     }
+    foot(p, 60.0, FOOT, &list);
     let right = SCREEN.0 - 60.0;
-    if let Some(level) = chosen.and_then(|i| c.stars.get(i)) {
+    if let Some(level) = chosen.and_then(|i| c.levels.get(i)) {
         about(p, c, level, right, FOOT);
-    } else if let Some(d) = c.runs.best(TRIAL_HP, c.stars.len()) {
+    } else if let Some(d) = c.runs.best(TRIAL_HP, c.levels) {
         let style = Style::new(24.0, GOLD).outlined(2.0).even();
         p.text.line(p.canvas, &format!("Best run through the whole sky  {}", long_clock(d.ticks)), right, FOOT + 14.0, Align::Right, style);
     }
 }
 
 /// The level that is being pointed at: its name, the best time, and the next one to beat.
-fn about(p: Sheet, c: &Chart, level: &Level, right: f32, y: f32) {
+fn about(p: Sheet, c: &Chapter, level: &Level, right: f32, y: f32) {
     let colour = part(&level.id).map_or(GOLD, |n| n.1);
     let best = c.records.best(&level.id);
     let medals = &c.medals[&level.id];
     p.text.line(p.canvas, &format!("{}   {}", label(&level.id).unwrap_or_default(), level.name), right, y - 8.0, Align::Right, Style::new(28.0, colour).outlined(2.0));
     let won = best.and_then(|t| medals.won(t));
-    let mut words = match best {
-        Some(t) => format!("{}   {}", clock(t), won.map_or("No medal", Medal::name)),
-        None => "Not finished".into(),
-    };
+    let mut words = result(best, won);
     if let Some(m) = medals.next(best) {
         words += &format!("      {}  {}", m.name(), clock(medals.time(m)));
     }
     p.text.line(p.canvas, &words, right, y + 32.0, Align::Right, Style::new(20.0, Medal::colour(won)).outlined(2.0).even());
 }
 
-fn constellation(p: Sheet, c: &Chart, n: usize, g: Range<usize>, open: usize) {
+fn constellation(p: Sheet, c: &Chapter, n: usize, g: Range<usize>, open: usize) {
     let sign = &ALL[n];
     let (column, row) = CELLS[n];
     let (x, y) = (CORNER.0 + column as f32 * CELL.0, CORNER.1 + row as f32 * CELL.1);
     let there = g.start < open;
     let at = |s: &Spot| (x + ROOM.0 + s.0 * ROOM.2, y + ROOM.1 + s.1 * ROOM.3);
-    let done = c.stars[g.clone()].iter().filter(|l| c.records.best(&l.id).is_some()).count();
+    let done = c.records.finished(&c.levels[g.clone()]);
 
     let (colour, trick) = if there {
         (sign.colour, sign.trick)
@@ -284,7 +270,7 @@ fn constellation(p: Sheet, c: &Chart, n: usize, g: Range<usize>, open: usize) {
             p.canvas.sprite(&picture, Area::centred(sx, sy, 28.0, 28.0), LOCKED.fade(0.6));
             continue;
         }
-        let level = &c.stars[i];
+        let level = &c.levels[i];
         let best = c.records.best(&level.id);
         let medal = best.and_then(|t| c.medals[&level.id].won(t));
         let wide = 158.0;

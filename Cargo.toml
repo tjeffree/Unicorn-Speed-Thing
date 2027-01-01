@@ -1,6 +1,6 @@
 [package]
 name = "unicorn"
-version = "1.4.1"
+version = "1.5.0"
 edition = "2024"
 default-run = "unicorn"
 description = "Unicorn Speed Thing - a momentum platformer for speedrunners, on a purpose-built Rust engine"
@@ -8,8 +8,10 @@ description = "Unicorn Speed Thing - a momentum platformer for speedrunners, on 
 [features]
 # The Night Sky: its levels, its page and its parts in the level builder. It is in every build made here, and in no release
 # yet: tools/publish.sh turns it off in what it sends to GitHub. To see what a release is like, add --no-default-features.
+# The Wide Water, the chapter on water, is the same.
 default = []
 sky = []
+water = []
 
 [dependencies]
 # Windowing + GPU

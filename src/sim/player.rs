@@ -6,15 +6,17 @@
 //! milliseconds of when it happened without any jump going higher or further.
 
 use super::collide::{Collider, Hit, Rect, RayHit, Space};
-use super::level::Material;
+use super::level::{Material, TILE};
 use super::mods::{Ability, Mods, Stat};
 use super::{Controls, Event, V2};
 use crate::sim::body::{BODY, Body};
 
 mod sky;
 mod tricks;
+mod water;
 pub use sky::{GOLD_WIRE, KICKER, Slide};
 pub use tricks::{GOLD_SHOT, HANGS_BY, Loaded, MARK, SHOT, Swing, on_the_mark, pointing, rising};
+pub use water::{TOUCHES, Wet, lift};
 
 /// The length of the tick the movement was designed at.
 pub const REF_DT: f64 = 1.0 / 60.0;
@@ -101,13 +103,16 @@ const HORN_X: f64 = 4.0;
 const HORN_Y: f64 = -55.0;
 const HORN_REACH: f64 = 18.0;
 const HORN_INSET: f64 = 4.0;
-const BODY_CENTRE_X: f64 = 19.0;
+pub const BODY_CENTRE_X: f64 = 19.0;
 const BODY_HALF_W: f64 = 22.0;
 const KICK_MIN_SPEED: f64 = 1040.0;
 /// No launch is faster than this, whatever adds up.
 const KICK_MAX_SPEED: f64 = 2400.0;
 /// A jump pressed this long before the horn catches a ceiling waits for the catch, and launches.
 const EARLY_LAUNCH: f64 = 0.08;
+/// The horn pressed this long before it touches a ceiling or a wall, or after, is a tap: it launches at once. Held for longer
+/// than that it sticks, and waits for another press.
+const TAP: f64 = 0.08;
 /// A launch this soon after the last one is in rhythm, and rhythm goes no faster than this.
 const RHYTHM_GAP: f64 = 1.2;
 const RHYTHM_MOST: f64 = 1900.0;
@@ -196,6 +201,16 @@ impl Pose {
     }
 }
 
+/// A ceiling or a wall that the horn would have caught.
+#[derive(Debug, Clone, Copy)]
+struct Missed {
+    hold: Hold,
+    /// The speed it would have stored, the side a wall is on, and how long ago that was.
+    speed: f64,
+    side: f64,
+    since: f64,
+}
+
 #[derive(Debug, Clone)]
 pub struct Player {
     pub body: Body,
@@ -234,6 +249,14 @@ pub struct Player {
     horn_reach: f64,
     /// Time left for a jump pressed just before catching a ceiling.
     early: f64,
+    /// What it has just run into with the horn away, which a tap can still catch.
+    missed: Option<Missed>,
+    /// Jump was pressed on the way to a roof and did nothing, so letting go of it does nothing either.
+    unheard: bool,
+    /// It is on its way up from a launch made with the horn, which is still out. That takes it as high as holding jump does.
+    horn_lifts: bool,
+    /// A tap of the horn launches at once. [`super::tape::Tape::start`] says for whom.
+    pub taps: bool,
     /// Time since the last launch, and since a launch's direction was let go of.
     since_kick: f64,
     let_go: f64,
@@ -256,6 +279,7 @@ pub struct Player {
     horn_for: f64,
     /// A lantern or a cannon is about to take hold.
     pub about_to_be_caught: bool,
+    wet: Wet,
 }
 
 fn toward(from: f64, to: f64, by: f64) -> f64 {
@@ -305,6 +329,10 @@ impl Player {
             horn_up: None,
             horn_reach: HORN_REACH,
             early: 0.0,
+            missed: None,
+            unheard: false,
+            horn_lifts: false,
+            taps: false,
             since_kick: f64::INFINITY,
             let_go: 0.0,
             stampede: 0.0,
@@ -319,6 +347,7 @@ impl Player {
             no_blink: 0.0,
             horn_for: f64::INFINITY,
             about_to_be_caught: false,
+            wet: Wet::default(),
         }
     }
 
@@ -433,6 +462,8 @@ impl Player {
         }
         self.since_kick += dt;
         self.horn_for = if c.kick_pressed { 0.0 } else { self.horn_for + dt };
+        self.missed = self.missed.map(|m| Missed { since: m.since + dt, ..m }).filter(|m| m.since <= TAP && self.hold == Hold::Free);
+        self.horn_lifts &= c.kick && self.hold == Hold::Free && self.body.vel.y < 0.0;
         self.mods.tick(dt);
 
         if self.hold == Hold::Free && c.x.abs() > 0.15 {
@@ -483,6 +514,9 @@ impl Player {
         let caught = self.hold == Hold::Free && self.about_to_be_caught;
         if c.jump_pressed && (caught || !c.down && !can_jump && (self.about_to_catch(space, c) || self.about_to_sink(space, c))) {
             self.early = EARLY_LAUNCH;
+        } else if c.jump_pressed && !c.down && !can_jump && self.will_catch(space, c) {
+            // Too soon to be meant for the launch, but with the horn out on the way to a roof it is not meant for a blink.
+            self.unheard = true;
         } else if c.jump_pressed {
             self.jump_buffer = 0.0;
             if c.down {
@@ -521,6 +555,8 @@ impl Player {
         let grounded = self.body.on_floor;
         let accel = self.mods.stat(Stat::RunAccel, RUN_ACCEL) * if grounded { 1.0 } else { AIR_ACCEL };
         let friction = self.mods.stat(Stat::RunFriction, RUN_FRICTION) * if grounded { 1.0 } else { AIR_FRICTION };
+        let friction = self.glides().unwrap_or(friction);
+        let swims = self.swims();
         let mut v = self.body.vel;
         let before = v;
         self.feel_carried(c);
@@ -553,7 +589,10 @@ impl Player {
         }
         let mut dv = V2::new(if self.kept_speed > 0.0 { 0.0 } else { v.x - before.x }, 0.0);
 
-        if grounded {
+        if swims {
+            v = self.swim(space, c, events);
+            dv = v - before;
+        } else if grounded {
             if v.y >= 0.0 {
                 v.y = GROUND_BIAS;
             }
@@ -563,7 +602,7 @@ impl Player {
         } else {
             let mul = if v.y > 0.0 {
                 FALL_GRAVITY
-            } else if v.y < 0.0 && !c.jump && !self.thrown {
+            } else if v.y < 0.0 && !c.jump && !self.thrown && !self.horn_lifts {
                 LOW_JUMP_GRAVITY
             } else {
                 1.0
@@ -579,6 +618,9 @@ impl Player {
         if self.jump_buffer > 0.0 && (grounded || self.coyote > 0.0) {
             v.y = self.mods.stat(Stat::JumpVelocity, JUMP_VELOCITY);
             self.build_hops(events);
+            if let Some(up) = self.take_wave(events) {
+                v.y = v.y.min(-up);
+            }
             if let Some(way) = rising_on {
                 // Off a rainbow, a jump adds to where the launch was already going.
                 v.y += way.y * self.kept_speed;
@@ -599,7 +641,8 @@ impl Player {
             self.float = REF_DT - dt - 1e-9;
         }
         // A jump that waited for the ground may have been let go of by now.
-        if (c.jump_released || self.jumped && !c.jump) && v.y < 0.0 && !self.thrown {
+        let let_go = c.jump_released && !std::mem::take(&mut self.unheard);
+        if (let_go || self.jumped && !c.jump) && v.y < 0.0 && !self.thrown && !self.horn_lifts {
             v.y *= self.mods.stat(Stat::JumpCutMultiplier, JUMP_CUT);
         }
 
@@ -637,6 +680,16 @@ impl Player {
         }
         self.feel_hazards(space, events);
 
+        if self.taps && self.wall_cooldown <= 0.0 {
+            if c.kick_pressed
+                && let Some(m) = self.missed.take()
+            {
+                return self.catch_late(m, space, c, events);
+            }
+            if !c.kick {
+                self.feel_missed(space, into);
+            }
+        }
         if !c.kick || self.wall_cooldown > 0.0 {
             return;
         }
@@ -650,7 +703,8 @@ impl Player {
             self.hold = Hold::Ceiling;
             self.stored_speed = self.worth_keeping();
             self.catch(events);
-        } else if self.mods.has(Ability::WallStick) && !self.body.on_floor && into.abs() > 30.0 {
+            self.feel_tap();
+        } else if self.mods.has(Ability::WallStick) && !self.body.on_floor && into.abs() > if swims { 1.0 } else { 30.0 } {
             let wall = self.body.touched.iter().map(|h| h.normal).find(|n| n.x.abs() > 0.85 && n.y.abs() < 0.35);
             let Some(n) = wall else { return };
             let side = if n.x > 0.0 { -1.0 } else { 1.0 };
@@ -661,9 +715,52 @@ impl Player {
                     self.wall_grace = WALL_DETACH_GRACE;
                     self.stored_speed = self.worth_keeping().max(into.abs());
                     self.catch(events);
+                    self.feel_tap();
                 }
             }
         }
+    }
+
+    /// The horn has just caught something. If it was only just brought out that was a tap, and it launches at once.
+    fn feel_tap(&mut self) {
+        if self.taps && self.horn_for <= TAP {
+            self.early = EARLY_LAUNCH;
+        }
+    }
+
+    /// Remembers a ceiling or a wall that it has just touched with the horn away, and how fast it came.
+    fn feel_missed(&mut self, space: &Space, into: f64) {
+        if self.missed.is_some() {
+            return;
+        }
+        let up = self.body.vel.y < -30.0 && self.above_horn(space).is_some_and(|h| sticks(space, h.collider, h.point));
+        if up && self.mods.has(Ability::CeilingStick) {
+            self.missed = Some(Missed { hold: Hold::Ceiling, speed: self.worth_keeping(), side: 0.0, since: 0.0 });
+        } else if self.mods.has(Ability::WallStick) && !self.body.on_floor && into.abs() > 30.0 {
+            let side = into.signum();
+            let wall = self.body.touched.iter().any(|h| h.normal.x * side < -0.85 && h.normal.y.abs() < 0.35);
+            if wall && self.horn_on_wall(space) {
+                self.missed = Some(Missed { hold: Hold::Wall, speed: self.worth_keeping().max(into.abs()), side, since: 0.0 });
+            }
+        }
+    }
+
+    /// A tap a moment after the touch: the horn catches after all, with the speed it had then, and launches.
+    fn catch_late(&mut self, m: Missed, space: &Space, c: &Controls, events: &mut Vec<Event>) {
+        (self.hold, self.wall_side, self.wall_grace, self.stored_speed) = (m.hold, m.side, WALL_DETACH_GRACE, m.speed);
+        self.catch(events);
+        if m.hold == Hold::Wall { self.launch_off_wall(space, c, events) } else { self.launch_off_ceiling(space, c, events) }
+    }
+
+    /// Whether the horn is out on the way up to a ceiling that it will reach.
+    fn will_catch(&self, space: &Space, c: &Controls) -> bool {
+        let up = self.body.vel.y;
+        if !self.taps || !c.kick || self.hold != Hold::Free || up > -30.0 || !self.mods.has(Ability::CeilingStick) {
+            return false;
+        }
+        let horn = self.horn(self.facing);
+        let hit = space.ray(horn, horn - V2::new(0.0, HORN_REACH + up * up / (2.0 * GRAVITY)), false);
+        hit.is_some_and(|h| sticks(space, h.collider, h.point - h.normal))
     }
 
     /// The speed the horn stores. Rubber throws for ever, so what it adds on the way up is not for keeping.
@@ -856,6 +953,11 @@ impl Player {
         if !c.kick_pressed && !c.jump_pressed && self.early <= 0.0 {
             return false;
         }
+        self.launch_off_ceiling(space, c, events);
+        true
+    }
+
+    fn launch_off_ceiling(&mut self, space: &Space, c: &Controls, events: &mut Vec<Event>) {
         self.early = 0.0;
         self.drop_kick_speed();
         if c.down {
@@ -868,7 +970,6 @@ impl Player {
         }
         self.body.pos.y += 2.0;
         self.push_off(space, events);
-        true
     }
 
     fn step_wall(&mut self, space: &Space, c: &Controls, events: &mut Vec<Event>) {
@@ -883,9 +984,14 @@ impl Player {
             return;
         }
         self.body.vel = V2::ZERO;
-        if !c.kick_pressed && !c.jump_pressed {
+        if !c.kick_pressed && !c.jump_pressed && (self.early <= 0.0 || !self.taps) {
             return;
         }
+        self.launch_off_wall(space, c, events);
+    }
+
+    fn launch_off_wall(&mut self, space: &Space, c: &Controls, events: &mut Vec<Event>) {
+        self.early = 0.0;
         self.drop_kick_speed();
         let speed = self.kick_speed();
         let dir = if c.x.abs() > 0.25 { c.x.signum() } else { 0.0 };
@@ -896,6 +1002,7 @@ impl Player {
         } else {
             self.body.pos.x -= 4.0 * self.wall_side;
             self.body.vel = V2::new(0.0, -speed);
+            self.horn_lifts = self.taps && c.kick && !c.jump_pressed;
         }
         self.wall_cooldown = WALL_REATTACH_TIME;
         self.push_off(space, events);
@@ -952,6 +1059,11 @@ impl Player {
             self.hurt_time = HURT_TIME;
             self.hurt(space, 1, h.normal, events);
         }
+    }
+
+    /// How much of a heart has gone to the toxic pool that it touches, from 0 to 1.
+    pub fn poisoned(&self) -> f64 {
+        self.pool_damage
     }
 
     /// Toxic pools drain health for as long as they are touched.

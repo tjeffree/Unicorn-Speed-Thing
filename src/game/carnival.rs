@@ -4,18 +4,19 @@
 use super::app::{Do, Page, TRIAL_HP};
 use super::biome::{self, BIOMES, STORY};
 use super::build::plan::is_own;
-use super::menu::{BUTTON_HEIGHT, PALE, Pen};
-use super::nightsky;
-use super::pages::{Sheet, backdrop_of};
-use super::save::{Medal, Medals, Records, Runs, Which, clock, long_clock};
+use super::menu::PALE;
+use super::{lakeside, nightsky};
+use super::pages::{Chapter, Sheet, backdrop_of, foot, result};
+use super::save::{Medal, Records, Which, long_clock};
 use super::view::GOLD;
 use crate::engine::canvas::{Area, Colour};
 use crate::engine::gfx::SCREEN;
 use crate::engine::text::{Align, Face, Style};
 use crate::sim::level::Level;
-use std::collections::BTreeMap;
 use std::ops::Range;
 use std::sync::Arc;
+
+pub const NAME: &str = "The Midnight Carnival";
 
 /// Courses to an act. The last act is the finale, by itself.
 pub const ACT: usize = 3;
@@ -45,7 +46,7 @@ pub fn acts(courses: usize) -> impl Iterator<Item = Range<usize>> {
 /// How many of the courses can be played. Two of the three in an act open the next, and the finale wants twelve
 /// from anywhere.
 pub fn open(courses: &[Arc<Level>], records: &Records) -> usize {
-    let done = |some: Range<usize>| courses[some].iter().filter(|l| records.best(&l.id).is_some()).count();
+    let done = |some: Range<usize>| records.finished(&courses[some]);
     let mut open = 0;
     for act in acts(courses.len()) {
         let may = match act.start {
@@ -66,9 +67,10 @@ fn place(id: &str) -> Option<usize> {
     id.strip_prefix('c')?.parse::<usize>().ok()?.checked_sub(1)
 }
 
-/// The part of a run a level belongs to, and its colour: an act of the carnival, a constellation, or a biome of the story.
+/// The part of a run a level belongs to, and its colour: an act of the carnival, a constellation, the water, or a biome of the
+/// story.
 pub fn part(level: &Level) -> (&'static str, Colour) {
-    if let Some(c) = nightsky::part(&level.id) {
+    if let Some(c) = nightsky::part(&level.id).or_else(|| lakeside::part(&level.id)) {
         return c;
     }
     let Some(n) = place(&level.id) else {
@@ -79,10 +81,10 @@ pub fn part(level: &Level) -> (&'static str, Colour) {
     (act.1, act.3)
 }
 
-/// What a level is called on screen: the story's go by number, the carnival's by act and place in it, and those of the sky
-/// by constellation.
+/// What a level is called on screen: the story's go by number, the carnival's by act and place in it, those of the sky
+/// by constellation, and those on water by a letter of their own.
 pub fn label(id: &str) -> String {
-    if let Some(l) = nightsky::label(id) {
+    if let Some(l) = nightsky::label(id).or_else(|| lakeside::label(id)) {
         return l;
     }
     let Some(n) = place(id) else { return id.into() };
@@ -97,17 +99,7 @@ pub fn title(level: &Level, gap: &str) -> String {
     if is_own(&level.id) { level.name.clone() } else { format!("{}{gap}{}", label(&level.id), level.name) }
 }
 
-/// Everything on the page.
-pub struct Bill<'a> {
-    pub courses: &'a [Arc<Level>],
-    /// The first one's place in the list of all levels.
-    pub first: usize,
-    pub medals: &'a BTreeMap<String, Medals>,
-    pub records: &'a Records,
-    pub runs: &'a Runs,
-}
-
-pub fn page(p: Sheet, b: &Bill) {
+pub fn page(p: Sheet, b: &Chapter) {
     backdrop_of(p, BIOMES[STORY].key, 0.55);
     // The picture leaves a band at the top and at the bottom for the words.
     p.canvas.sprite(&p.art.get("ui/carnival_poster"), Area::new(60.0, 90.0, 675.0, 900.0), Colour::WHITE);
@@ -123,15 +115,15 @@ pub fn page(p: Sheet, b: &Bill) {
     let left = 780.0;
     let middle = (left + SCREEN.0 - 60.0) / 2.0;
     p.text.line(p.canvas, "Tonight's programme", middle, 30.0, Align::Centre, Style::new(42.0, GOLD).outlined(3.0));
-    let open = open(b.courses, b.records);
-    let all = open >= b.courses.len();
+    let open = open(b.levels, b.records);
+    let all = open >= b.levels.len();
     let said = if all { "The whole bill is yours" } else { "Finish two courses of an act, and the next one opens" };
     p.text.line(p.canvas, said, middle, 92.0, Align::Centre, Style::new(20.0, PALE).face(Face::Strong));
 
     const TOP: f32 = 132.0;
     const ROW: f32 = 136.0;
     let wide = (SCREEN.0 - 60.0 - left - 2.0 * 12.0) / ACT as f32;
-    for (n, act) in acts(b.courses.len()).enumerate() {
+    for (n, act) in acts(b.levels.len()).enumerate() {
         let finale = n >= FINALE;
         let Act(numeral, name, trick, colour) = &ACTS[n.min(FINALE)];
         let y = TOP + n as f32 * ROW;
@@ -155,36 +147,29 @@ pub fn page(p: Sheet, b: &Bill) {
     }
 
     let y = TOP + ACTS.len() as f32 * ROW + 6.0;
-    let mut x = left;
-    let mut button = |p: &mut Pen<Do>, words: &str, wide: f32, what: Do| {
-        p.button(Area::new(x, y, wide, BUTTON_HEIGHT), words, what);
-        x += wide + 14.0;
-    };
+    let mut list = Vec::new();
     if all {
         if b.runs.show.is_some() {
-            button(p, "Carry on with the show", 380.0, Do::Again(Which::Show));
+            list.push(("Carry on with the show", 380.0, Do::Again(Which::Show)));
         }
-        button(p, "The Full Show", 280.0, Do::Whole(Which::Show));
+        list.push(("The Full Show", 280.0, Do::Whole(Which::Show)));
     }
-    button(p, "Back", 180.0, Do::Open(Page::Main));
-    if let Some(d) = b.runs.best(TRIAL_HP, b.courses.len()) {
+    list.push(("Back", 180.0, Do::Open(Page::More)));
+    foot(p, left, y, &list);
+    if let Some(d) = b.runs.best(TRIAL_HP, b.levels) {
         let style = Style::new(22.0, GOLD).outlined(2.0).even();
         p.text.line(p.canvas, &format!("Best show  {}", long_clock(d.ticks)), SCREEN.0 - 60.0, y + 14.0, Align::Right, style);
     }
 }
 
-fn course(p: Sheet, b: &Bill, i: usize, a: Area) {
-    let level = &b.courses[i];
+fn course(p: Sheet, b: &Chapter, i: usize, a: Area) {
+    let level = &b.levels[i];
     p.frame(a, Do::Trial(b.first + i), false);
     let best = b.records.best(&level.id);
     let medal = best.and_then(|t| b.medals[&level.id].won(t));
     let colour = Medal::colour(medal);
     p.label(Area::new(a.x, a.y + 8.0, a.w, 34.0), &level.name, Style::new(20.0, Colour::WHITE));
-    let words = match best {
-        Some(t) => format!("{}   {}", clock(t), medal.map_or("No medal", Medal::name)),
-        None => "Not finished".into(),
-    };
-    p.label(Area::new(a.x, a.y + 46.0, a.w, 30.0), &words, Style::new(18.0, colour).outlined(2.0).even());
+    p.label(Area::new(a.x, a.y + 46.0, a.w, 30.0), &result(best, medal), Style::new(18.0, colour).outlined(2.0).even());
 }
 
 #[cfg(test)]

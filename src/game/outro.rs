@@ -9,7 +9,7 @@ use super::build::plan::is_own;
 use super::save::long_clock;
 use super::tail::hue;
 use super::trace::{Attempt, Take, Trace};
-use super::view::{GOLD, INK, MIDDLE, Scenery, backdrop, insides, unicorn};
+use super::view::{GOLD, INK, MIDDLE, Scenery, backdrop, ease, insides, unicorn};
 use crate::engine::art::Art;
 use crate::engine::audio::Audio;
 use crate::engine::canvas::{Area, Canvas, Colour};
@@ -65,12 +65,6 @@ type Spot = (f32, f32);
 
 fn between(a: Spot, b: Spot, t: f32) -> Spot {
     (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)
-}
-
-/// From 0 to 1, starting and ending gently.
-fn ease(t: f32) -> f32 {
-    let t = t.clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
 }
 
 #[derive(Debug, Clone, Copy)]

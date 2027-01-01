@@ -7,10 +7,12 @@
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use unicorn::game::build::code;
 use unicorn::game::build::plan::Plan;
 use unicorn::sim::bot::{self, Style};
 use unicorn::sim::mods::Mods;
+use unicorn::sim::tape::Tape;
 use unicorn::sim::{FIRST_RULES, HEARTS, Outcome, PLAY_RATE, RULES};
 use unicorn::threads;
 
@@ -24,14 +26,17 @@ fn every_level_plays_as_it_did_when_it_was_made() {
         let text = std::fs::read_to_string(file(rules)).unwrap_or_else(|e| panic!("{}: {e}", file(rules).display()));
         let lines: Vec<&str> = text.lines().filter(|l| !l.starts_with('#')).collect();
         assert!(lines.len() >= 55, "only {} levels", lines.len());
+        let players = AtomicUsize::new(0);
         let kinds = threads::parallel(&lines, threads::spare(), |_, line| {
             let [name, ticks, id, code] = line.split(' ').collect::<Vec<_>>()[..] else { panic!("{line}") };
             let plan = code::read(code).unwrap_or_else(|e| panic!("rules {rules}, level {name}: {e}"));
             assert_eq!((plan.rules, plan.id().as_str(), plan.may_be_shared()), (rules, id, Ok(ticks.parse().unwrap())), "rules {rules}, level {name}");
+            players.fetch_add(plan.finish.as_ref().is_some_and(|f| f.tape.settled) as usize, Ordering::Relaxed);
             plan.things.iter().map(|t| t.kind).collect::<BTreeSet<_>>()
         });
         let kinds: BTreeSet<_> = kinds.into_iter().flatten().collect();
         println!("rules {rules}: {} levels, {} kinds of things", lines.len(), kinds.len());
+        assert!(rules < 9 || players.into_inner() >= 20, "taps launch at once since version 9, for players");
         assert!(kinds.len() >= 17, "not everything is in one of them: {kinds:?}");
     }
 }
@@ -48,7 +53,9 @@ fn write() {
         let mut plan = Plan::from_level(l);
         let runs = [Style::Fast, Style::Safe(32.0)].into_iter().filter(|s| *s == Style::Fast || !l.ways.is_empty());
         let done = runs.map(|s| bot::run(l, s, HEARTS, &Mods::default(), PLAY_RATE.hz() * 100, |_| ())).find(|(end, _)| end.outcome == Outcome::Finished);
-        let ticks = done.and_then(|(_, tape)| plan.finished_by(&tape))?;
+        let (_, tape) = done?;
+        // As a player's if it gets there like that as well, for some of the rules are only for them.
+        let ticks = Tape::from_changes(tape.changes().to_vec(), tape.ticks(), true).and_then(|t| plan.finished_by(&t)).or_else(|| plan.finished_by(&tape))?;
         Some(format!("{} {ticks} {} {}\n", l.id, plan.id(), code::share(&plan).unwrap()))
     });
     let lines: Vec<String> = lines.into_iter().flatten().collect();

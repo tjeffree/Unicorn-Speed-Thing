@@ -56,7 +56,7 @@ pub fn draw(level: &Level, spots: &[V2], routes: &[(&[V2], [u8; 3])], path: &std
         fill(*x as f64, *y as f64 - 0.5, 1.0, 0.5, [40, 200, 200]);
     }
     for p in &level.papers {
-        let r = p.rect();
+        let r = level.paper_rect(p);
         let (at, size) = (r.min / TILE, (r.max - r.min) / TILE);
         fill(at.x, at.y, size.x, size.y, if p.is_gold() { [230, 180, 40] } else { [250, 250, 250] });
     }

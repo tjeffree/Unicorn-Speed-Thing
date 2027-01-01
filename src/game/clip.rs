@@ -57,7 +57,7 @@ impl Stage {
         play.slows = false;
         Self {
             cues: Cues::new(&play),
-            scenery: Scenery::new(&level, art),
+            scenery: Scenery::for_play(&level, art),
             play,
             world: Canvas::default(),
             audio: Audio::silent(),
@@ -87,7 +87,7 @@ impl Stage {
         let mut view = View { canvas: &mut self.world, text, art, corner, span, far: corner };
         view.world(&self.play, &self.scenery, t, &str::to_string);
         others(&mut view, &self.play, t);
-        view.player(&self.play, &self.cues, t, gifts);
+        view.lead(&self.play, &self.cues, t, gifts);
         self.world.finish();
         on.window(&self.world, &self.scenery.quads, camera, area);
     }

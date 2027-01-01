@@ -144,7 +144,8 @@ impl View<'_> {
                 }
             }
             if !sheet.torn {
-                self.rips(sheet.rect.centre(), sheet.rips, sheet.flat);
+                let middle = V2::new(place.x as f64 + place.w as f64 / 2.0, place.y as f64 + place.h as f64 / 2.0) * TILE as f64;
+                self.rips(middle, sheet.rips, sheet.flat);
             }
         }
     }

@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use unicorn::engine::art::Art;
 use unicorn::engine::audio::Audio;
 use unicorn::engine::input::{Button, Happened, KeyCode as K, What};
+use unicorn::game::adventures::{State, page_of};
 use unicorn::game::app::{App, Page};
 use unicorn::game::save::{Done, Kept, Leg, Open, Records, Runs, Shelf};
 use unicorn::game::story::Story;
@@ -150,7 +151,7 @@ fn story_run(downs: usize, hp: i32, choices: &[usize], style: Style) -> Player {
         }
     }
     assert_eq!(p.app.page, Page::Complete);
-    let all = p.app.levels().iter().filter(|l| !l.is_course() && !l.is_star()).count();
+    let all = p.app.levels().iter().filter(|l| !l.is_past_story()).count();
     assert_eq!(seen, (1..=all).collect::<Vec<_>>());
     assert_eq!(told, GIFTS_BEFORE);
     assert!(!watched || outro > 700, "the outro was over in {outro} frames");
@@ -215,19 +216,20 @@ fn time_trials_from_list_to_result_to_retry() {
     assert_eq!(p.app.page, Page::Main);
 }
 
-/// Drives the game with a bot's hands, through the same keys a player would use.
+/// Drives the game with a bot's hands, through the same keys a player would use. The horn comes out a little sooner the first
+/// time: bots do it at the last moment, and from a player that is a tap, which launches at once.
 fn play_by_hand(p: &mut Player, level: usize, style: Style) {
-    use unicorn::sim::{PLAY_RATE, Sim, bot::Bot, mods::Mods};
+    use unicorn::sim::{PLAY_RATE, bot, mods::Mods};
     let level = p.app.levels()[level].clone();
-    let mut sim = Sim::new(level.clone(), PLAY_RATE, 5, Mods::default());
-    let mut bot = Bot::new(&level, style);
-    let mut held = [false; 5];
-    for _ in 0..PLAY_RATE.hz() * 60 {
+    let (_, tape) = bot::run(&level, style, 5, &Mods::default(), PLAY_RATE.hz() * 60, |_| ());
+    let horn = (0..tape.ticks()).find(|t| tape.at(*t, &mut 0).kick).unwrap_or(u32::MAX);
+    let (mut held, mut key) = ([false; 5], 0);
+    for tick in 0..PLAY_RATE.hz() * 60 {
         if p.app.page != Page::Level || !p.app.is_playing() {
             return;
         }
-        let c = bot.play();
-        let want = [c.x > 0.0, c.x < 0.0, c.down, c.jump, c.kick];
+        let c = tape.at(tick, &mut key);
+        let want = [c.x > 0.0, c.x < 0.0, c.down, c.jump, c.kick || (horn.saturating_sub(24)..horn).contains(&tick)];
         let keys = [K::KeyD, K::KeyA, K::ArrowDown, K::Space, K::ShiftLeft];
         let turned: Vec<What> = (0..5).filter(|i| want[*i] != held[*i]).map(|i| What::Key(keys[i], want[i])).collect();
         held = want;
@@ -235,8 +237,6 @@ fn play_by_hand(p: &mut Player, level: usize, style: Style) {
         p.now += Duration::from_nanos(1_000_000_000 / 240);
         let at = p.now - Duration::from_micros(2000);
         p.app.update(p.now, turned.into_iter().map(|what| Happened { at, what }), SCREEN);
-        sim.step(&c);
-        bot.watch(&sim);
     }
 }
 
@@ -309,7 +309,9 @@ fn an_older_run_on_the_easiest_difficulty_goes_on() {
     let runs = serde_json::to_string(&Runs { open: Some(open.clone()), ..Runs::default() }).unwrap();
     let now = format!("\"rules\":{RULES}");
     assert!(runs.contains(&now));
-    std::fs::write(saves.0.join("runs.json"), runs.replace(&now, "\"rules\":6")).unwrap();
+    let runs = runs.replace(&now, "\"rules\":6");
+    let open = serde_json::from_str::<Runs>(&runs).unwrap().open.unwrap();
+    std::fs::write(saves.0.join("runs.json"), runs).unwrap();
 
     let mut p = saves.player();
     p.tap(K::Enter); // Continue
@@ -373,6 +375,57 @@ impl Drop for Saves {
     }
 }
 
+/// What can be gone to besides the story.
+fn open_besides(p: &Player) -> Vec<Page> {
+    p.app.besides().into_iter().filter(|b| b.1 == State::Open).map(|b| page_of(b.0)).collect()
+}
+
+/// From the main menu to something besides the story, by way of the page they are all on.
+fn go_to(p: &mut Player, page: Page) {
+    (0..2).for_each(|_| p.tap(K::ArrowDown));
+    p.tap(K::Enter);
+    assert_eq!(p.app.page, Page::More);
+    (0..open_besides(p).iter().position(|b| *b == page).expect("it is open")).for_each(|_| p.tap(K::ArrowRight));
+    p.tap(K::Enter);
+    assert_eq!(p.app.page, page);
+}
+
+/// Each that is open has a card to press, and going back from one is going back to its card.
+#[test]
+fn what_there_is_besides_the_story_is_on_one_page() {
+    let saves = Saves::after_the_story("besides", &(1..=16).collect::<Vec<_>>());
+    let mut p = saves.player();
+    for page in open_besides(&p) {
+        go_to(&mut p, page);
+        p.tap(K::Escape);
+        assert_eq!(p.app.page, Page::More);
+        p.tap(K::Enter);
+        assert_eq!(p.app.page, page, "it is still the one that is chosen");
+        p.tap(K::Escape);
+        p.tap(K::Escape);
+        assert_eq!(p.app.page, Page::Main);
+    }
+}
+
+/// What is not in this build is announced, and cannot be gone to. What is in it but shut says how to open it. And nobody hears of
+/// any of it who has not finished the story.
+#[test]
+fn what_is_not_out_yet_is_coming_soon() {
+    assert!(Player::new().app.besides().is_empty());
+    let saves = Saves::after_the_story("soon", &[]);
+    let mut p = saves.player();
+    let all = p.app.besides();
+    assert_eq!(all.iter().map(|b| page_of(b.0)).collect::<Vec<_>>(), [Page::Carnival, Page::Lake, Page::Sky]);
+    assert_eq!(all[1].1, if cfg!(feature = "water") { State::Open } else { State::Soon });
+    assert!(if cfg!(feature = "sky") { matches!(all[2].1, State::Shut(_)) } else { all[2].1 == State::Soon });
+    p.app.open(Page::More);
+    p.frame(16, &[]);
+    // The last one that is open, and the one after it is no button at all.
+    (1..open_besides(&p).len()).for_each(|_| p.tap(K::ArrowRight));
+    p.tap(K::Enter);
+    assert_eq!(p.app.page, if cfg!(feature = "water") { Page::Lake } else { Page::Carnival });
+}
+
 #[test]
 fn the_carnival_opens_after_the_story_and_act_by_act() {
     let mut p = Player::new();
@@ -384,9 +437,7 @@ fn the_carnival_opens_after_the_story_and_act_by_act() {
     // One of the first act is finished, so the second is not open.
     let saves = Saves::after_the_story("acts", &[3]);
     let mut p = saves.player();
-    (0..2).for_each(|_| p.tap(K::ArrowDown));
-    p.tap(K::Enter);
-    assert_eq!(p.app.page, Page::Carnival);
+    go_to(&mut p, Page::Carnival);
     (0..2).for_each(|_| p.tap(K::ArrowRight));
     p.tap(K::Enter);
     assert_eq!((p.app.page, p.id().as_str()), (Page::Level, "c03"));
@@ -418,9 +469,7 @@ fn the_full_show_can_be_put_aside_and_is_shown_again_at_the_end() {
     let mut p = saves.player();
     p.app.settings.slow_finish = false;
     let to_the_buttons = |p: &mut Player| {
-        (0..2).for_each(|_| p.tap(K::ArrowDown));
-        p.tap(K::Enter);
-        assert_eq!(p.app.page, Page::Carnival);
+        go_to(p, Page::Carnival);
         // Past six acts.
         (0..6).for_each(|_| p.tap(K::ArrowDown));
         p.tap(K::Enter);
@@ -481,9 +530,7 @@ fn the_sky_opens_after_the_finale_and_constellation_by_constellation() {
     let saves = after_the_carnival("sky", &[2]);
     let mut p = saves.player();
     assert!(p.app.sky_is_open());
-    (0..3).for_each(|_| p.tap(K::ArrowDown));
-    p.tap(K::Enter);
-    assert_eq!(p.app.page, Page::Sky);
+    go_to(&mut p, Page::Sky);
     p.tap(K::Enter);
     assert_eq!((p.app.page, p.id().as_str()), (Page::Level, "s01"));
     p.app.settings.slow_finish = false;
@@ -504,17 +551,71 @@ fn the_sky_opens_after_the_finale_and_constellation_by_constellation() {
     assert!(is_there(&mut p, "s05") && is_there(&mut p, "s08") && !is_there(&mut p, "s09"));
 }
 
-/// Not even to somebody who has been up there with another build, and whose times are all still in the records.
+/// The water is there as soon as the story is done, two levels of it, and every one that is finished opens another.
+#[cfg(feature = "water")]
+#[test]
+fn the_water_opens_after_the_story_and_level_by_level() {
+    let saves = Saves::after_the_story("water", &[]);
+    let mut p = saves.player();
+    assert_eq!(open_besides(&p), [Page::Carnival, Page::Lake]);
+    go_to(&mut p, Page::Lake);
+    let first = p.app.levels().iter().position(|l| l.id == "w01").unwrap();
+    let open = |p: &Player| (first..p.app.levels().len()).filter(|i| p.app.may_play(*i)).count();
+    assert_eq!((open(&p), p.app.levels().len() - first), (2, 6));
+    p.tap(K::Enter);
+    assert_eq!((p.app.page, p.id().as_str()), (Page::Level, "w01"));
+    p.app.settings.slow_finish = false;
+    play_by_hand(&mut p, first, Style::Fast);
+    p.wait(1000);
+    assert_eq!(p.app.play().unwrap().sim.outcome, Outcome::Finished);
+    p.tap(K::Escape);
+    assert_eq!((p.app.page, open(&p)), (Page::Lake, 3), "back to the water, where one more is open");
+}
+
+/// All of it in one go can be put aside and gone back to, and touches no other run.
+#[cfg(feature = "water")]
+#[test]
+fn the_whole_way_across_can_be_put_aside() {
+    let saves = Saves::after_the_story("across", &[]);
+    let mut p = saves.player();
+    p.app.settings.slow_finish = false;
+    p.app.begin_whole(unicorn::game::save::Which::Lake, p.now);
+    assert_eq!(p.id(), "w01");
+    let first = p.app.levels().iter().position(|l| l.id == "w01").unwrap();
+    play_by_hand(&mut p, first, Style::Fast);
+    p.wait(1000);
+    let runs = saves.shelf().runs();
+    assert!(runs.open.is_none() && runs.show.is_none() && runs.sky.is_none() && runs.lake.as_ref().is_some_and(|s| s.legs.len() == 1));
+    let mut p = saves.player();
+    p.app.carry_on_with(unicorn::game::save::Which::Lake, p.now);
+    p.frame(16, &[]);
+    assert_eq!((p.app.page, p.id().as_str()), (Page::Level, "w02"));
+}
+
+/// Without it all that is said of it is that it is coming.
+#[cfg(not(feature = "water"))]
+#[test]
+fn without_the_water_there_is_no_way_to_it() {
+    let saves = Saves::after_the_story("no-water", &[]);
+    let mut p = saves.player();
+    assert!(p.app.carnival_is_open() && !open_besides(&p).contains(&Page::Lake) && p.app.levels().iter().all(|l| !l.is_lake()));
+    for page in ["water", "water-outro", "water-complete", "water-full"] {
+        assert!(p.app.show(page, p.now).is_err(), "{page}");
+    }
+}
+
+/// All that is said of it is that it is coming, even to somebody who has been up there with another build, and whose times are
+/// all still in the records.
 #[cfg(not(feature = "sky"))]
 #[test]
-fn without_the_sky_nothing_is_said_of_it() {
+fn without_the_sky_there_is_no_way_to_it() {
     let saves = after_the_carnival("sky-to-come", &(1..=36).collect::<Vec<_>>());
     let mut p = saves.player();
     assert!(p.app.carnival_is_open() && !p.app.sky_is_open());
-    assert!(p.app.levels().iter().all(|l| !l.is_star()) && p.app.levels().last().is_some_and(|l| l.id == "c16"));
+    assert!(p.app.levels().iter().all(|l| !l.is_star()) && p.app.levels().iter().filter(|l| !l.is_lake()).last().is_some_and(|l| l.id == "c16"));
     (0..3).for_each(|_| p.tap(K::ArrowDown));
     p.tap(K::Enter);
-    assert_eq!(p.app.page, Page::Workshop, "the menu goes from the carnival to the level builder");
+    assert_eq!(p.app.page, Page::Workshop, "the menu goes from there to the level builder");
     for page in ["sky", "sky-outro", "sky-complete", "sky-full"] {
         assert!(p.app.show(page, p.now).is_err(), "{page}");
     }

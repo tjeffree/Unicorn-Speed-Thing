@@ -7,8 +7,8 @@
 use super::collide::{MARGIN, Rect, Solid};
 use super::level::{Blow, Level, Material, TILE, Wind};
 use super::mods::{Change, Source, Stat, StatMod};
-use super::player::{GOLD_SHOT, GRAVITY, HANGS_BY, Hold, LOW_JUMP_GRAVITY, Loaded, Player, Rate, SHOT, rising};
-use super::{Controls, Event, V2};
+use super::player::{GOLD_SHOT, GRAVITY, HANGS_BY, Hold, LOW_JUMP_GRAVITY, Loaded, Player, Rate, SHOT, TOUCHES, rising};
+use super::{Controls, Event, PLAY_RATE, V2};
 
 const THORN_HEIGHT: f64 = 34.0;
 const THORN_INSET: f64 = 8.0;
@@ -213,10 +213,6 @@ pub struct Kicker {
 }
 
 impl Kicker {
-    pub fn squashed(&self) -> bool {
-        self.cooldown > 0
-    }
-
     /// What has to be touched.
     pub fn pad(&self) -> Rect {
         let x = if self.left { self.at.x + TILE - KICKER_DEEP } else { self.at.x };
@@ -249,6 +245,13 @@ pub struct Firefly {
     pub got: Option<u32>,
 }
 
+/// Water. It is only solid to whoever is fast enough.
+#[derive(Debug, Clone)]
+pub struct Lake {
+    pub rect: Rect,
+    solid: usize,
+}
+
 /// The edge of what comes after the unicorn, and where it is now, in pixels.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Dark {
@@ -256,9 +259,17 @@ pub struct Dark {
     pub speed: f64,
     from: f64,
     pub edge: f64,
+    /// A wave, and not the dark.
+    pub wave: bool,
 }
 
 impl Dark {
+    /// Where its edge is `t` of the way between the last two ticks, for drawing it. By the end of a tick it has moved on.
+    pub fn edge_at(&self, t: f64) -> f64 {
+        let on = if self.way == Blow::Right { 1.0 } else { -1.0 };
+        self.edge - on * self.speed * (1.0 - t) / PLAY_RATE.hz() as f64
+    }
+
     /// How far a body is from it. Less than nothing is inside.
     pub fn gap(&self, body: &Rect) -> f64 {
         match self.way {
@@ -315,6 +326,7 @@ pub struct Gadgets {
     pub since_wink: u32,
     pub fireflies: Vec<Firefly>,
     pub dark: Option<Dark>,
+    pub lakes: Vec<Lake>,
     /// Ticks until the chimes fall silent.
     ringing: f64,
     rate: Rate,
@@ -388,7 +400,7 @@ impl Gadgets {
             .papers
             .iter()
             .map(|p| {
-                let rect = p.rect();
+                let rect = level.paper_rect(p);
                 Paper { rect, speed: p.speed, solid: add(rect, true, false, false), flat: p.w > p.h, rips: 0, torn: false }
             })
             .collect();
@@ -400,6 +412,7 @@ impl Gadgets {
                 Wink { rect, night: w.night, solid: add(rect, !w.night, false, true), there: !w.night }
             })
             .collect();
+        let lakes: Vec<Lake> = level.waters.iter().map(|w| Lake { rect: w.rect(), solid: add(w.rect(), false, false, false) }).collect();
         let middle = |x: f64, y: f64| V2::new(x * TILE + 32.0, y * TILE + 32.0);
         for p in &papers {
             solids[p.solid].paper = true;
@@ -412,10 +425,11 @@ impl Gadgets {
                 .map(|w| Wire { from: middle(w.from.0, w.from.1), to: middle(w.to.0, w.to.1), gold: w.gold, waiting: true })
                 .collect(),
             winks,
+            lakes,
             night: false,
             since_wink: u32::MAX / 2,
             fireflies: level.fireflies.iter().map(|(x, y)| Firefly { at: middle(*x, *y), got: None }).collect(),
-            dark: level.dark.map(|d| Dark { way: d.way, speed: d.speed * TILE, from: d.from * TILE, edge: d.from * TILE }),
+            dark: level.dark.map(|d| Dark { way: d.way, speed: d.speed * TILE, from: d.from * TILE, edge: d.from * TILE, wave: d.wave }),
             papers,
             lanterns: level.swings.iter().map(|s| Lantern { at: middle(s.x, s.y), ring: s.rope * TILE, gold: s.gold, waiting: true, closing: 0.0 }).collect(),
             cannons: level
@@ -689,6 +703,7 @@ impl Gadgets {
         self.show_winks(solids, p);
         self.tear(solids, p, events);
         self.foresee(p, c);
+        self.float(solids, p, events);
         if p.launched() && p.mods.stat(Stat::Daring, 0.0) > 0.0 {
             let body = p.rect().grow(DARING);
             if solids.iter().any(|s| s.on && s.hazard && s.rect.overlaps(&body)) || near_pool(level, &body) {
@@ -727,6 +742,19 @@ impl Gadgets {
             let clear = body.max.y <= w.rect.min.y + MARGIN || !w.rect.grow(2.0).overlaps(&body);
             w.there = w.night == self.night && (w.there || clear);
             solid.on = w.there;
+        }
+    }
+
+    /// Makes water solid to whoever is fast enough to run on it, and comes to it from above.
+    fn float(&mut self, solids: &mut [Solid], p: &mut Player, events: &mut Vec<Event>) {
+        if self.lakes.is_empty() {
+            return;
+        }
+        let body = p.rect();
+        let at = |r: &Rect| r.min.x < body.max.x && r.max.x > body.min.x && body.max.y >= r.min.y - TOUCHES && body.min.y < r.max.y;
+        p.feel_water(self.lakes.iter().map(|l| l.rect).find(at), events);
+        for l in &self.lakes {
+            solids[l.solid].on = p.is_held_by(&l.rect);
         }
     }
 

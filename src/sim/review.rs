@@ -239,7 +239,7 @@ pub fn tidy(level: &Arc<Level>, hp: i32, mods: &Mods, tape: &Tape, spare: u32) -
                 let plan = without(&course.plan, i, n);
                 // What came before is as it was, so try the rest first.
                 play(course.moments.get(i).unwrap_or(&course.moments[0]).clone(), &plan, most, None, |_| ()).filter(|end| end.hp >= least)?;
-                let mut out = Tape::blank(tape.settled);
+                let mut out = tape.blank_like();
                 play(course.moments[0].clone(), &plan, most, Some(&mut out), |_| ())?;
                 (out != tape).then_some((i, out))
             })
@@ -281,7 +281,7 @@ pub fn polish(level: &Arc<Level>, hp: i32, mods: &Mods, tape: &Tape, seconds: f6
                 if play(at.clone(), &plan, course.whole, None, |_| ()).is_none_or(|s| s.hp < least || s.ticks >= mine.0) {
                     continue;
                 }
-                let mut out = Tape::blank(tape.settled);
+                let mut out = tape.blank_like();
                 if let Some(end) = play(course.moments[0].clone(), &plan, course.whole, Some(&mut out), |_| ()) {
                     mine = (end.ticks, out);
                     break;
@@ -359,7 +359,7 @@ pub fn review(level: &Arc<Level>, hp: i32, mods: &Mods, tape: &Tape, progress: &
         }
         let mut better = plan.clone();
         better[i] = plan[i].moved(by);
-        let mut tape = Tape::blank(tape.settled);
+        let mut tape = tape.blank_like();
         if play(moments[0].clone(), &better, whole, Some(&mut tape), |_| ()).is_some() {
             fixes.push(Fix { press: plan[i].press, tick: plan[i].tick, later: by, saved, tape });
         }

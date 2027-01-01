@@ -24,8 +24,10 @@ fn main() {
         .collect();
     list.sort();
     // See `[features]` in Cargo.toml.
-    if env::var_os("CARGO_FEATURE_SKY").is_none() {
-        list.retain(|f| !f.0.starts_with("sky/"));
+    for (feature, folder) in [("CARGO_FEATURE_SKY", "sky/"), ("CARGO_FEATURE_WATER", "water/")] {
+        if env::var_os(feature).is_none() {
+            list.retain(|f| !f.0.starts_with(folder));
+        }
     }
     let mut out = String::from("static FILES: &[(&str, &[u8])] = &[\n");
     for (name, path) in &list {

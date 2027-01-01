@@ -35,11 +35,14 @@ pub type V2 = glam::DVec2;
 /// changed. The old way stays, beside the new one:
 ///
 /// ```text
-/// let jump = if level.rules >= 9 { -660.0 } else { -650.0 };
+/// let jump = if level.rules >= 10 { -660.0 } else { -650.0 };
 /// ```
 ///
 /// Then this goes up, and `tests/made_with.rs`, which has runs from every version, says whether they all still hold.
-pub const RULES: u32 = 8;
+///
+/// - 9: a tap of the horn launches a player at once, and after a launch up a wall, keeping the horn out takes them as high as
+///   keeping jump held. See [`tape::Tape::start`]. Paper that is let into a floor lies level with it: see [`Level::paper_rect`].
+pub const RULES: u32 = 9;
 /// The oldest there are levels of. It never goes up.
 pub const FIRST_RULES: u32 = 8;
 /// Hearts on a level that does not say how many. They are a rule like any other: a run may have been hurt four times.
@@ -116,6 +119,12 @@ pub enum Event {
     Kicked { at: V2, left: bool },
     /// Touched a firefly.
     Firefly(V2),
+    /// Came down on water, or went into it: where, and how fast it fell.
+    Splash { at: V2, speed: f64, under: bool },
+    /// That jump was off a wave: how big it was, from 0 to 1, and how many tiles that is worth.
+    Crest { at: V2, wave: f64, tiles: f64 },
+    /// Out of the water, up a bank.
+    Climb,
     /// Caught by the dark.
     Swallowed,
     /// Through paper, or thrown back by it with a rip: its number.

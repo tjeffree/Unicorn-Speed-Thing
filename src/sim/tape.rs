@@ -3,7 +3,7 @@
 
 use super::level::Level;
 use super::mods::Mods;
-use super::{Controls, Outcome, PLAY_RATE, Sim};
+use super::{Controls, Outcome, PLAY_RATE, RULES, Sim};
 use std::sync::Arc;
 
 /// How finely a stick is read: this many steps from the middle to the edge. It is done before the
@@ -14,13 +14,22 @@ pub const STEPS: f64 = 16.0;
 const LONGEST: u32 = 60 * 60 * 240;
 
 /// Every change in what is held, and the tick it came with.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Tape {
     keys: Vec<(u32, u16)>,
     /// Ticks recorded.
     len: u32,
     /// Whether it starts with the hooves already on the ground, as every attempt by a player does.
     pub settled: bool,
+    /// The version of the rules it was recorded by, if it is from before the newest. Its text does not say: who keeps one
+    /// that long has to.
+    pub rules: u32,
+}
+
+impl Default for Tape {
+    fn default() -> Self {
+        Self { keys: Vec::new(), len: 0, settled: false, rules: RULES }
+    }
 }
 
 fn pack(c: &Controls) -> u16 {
@@ -91,11 +100,27 @@ impl Tape {
         Self { settled, ..Self::default() }
     }
 
+    /// The same, recorded by this version of the rules.
+    pub fn by_rules(self, rules: u32) -> Self {
+        Self { rules, ..self }
+    }
+
+    /// A blank one, for an attempt that starts like this one and goes by the same rules.
+    pub fn blank_like(&self) -> Self {
+        Self { settled: self.settled, rules: self.rules, ..Self::default() }
+    }
+
     /// The attempt this is a recording of, about to begin.
     pub fn start(&self, level: &Arc<Level>, hp: i32, mods: &Mods) -> Sim {
-        let mut sim = Sim::new(level.clone(), PLAY_RATE, hp, mods.clone());
+        // What a level has in it goes by its rules too, so a recording from before gets the level as it was then.
+        let level = if self.rules < level.rules { Arc::new(level.by_rules(self.rules)) } else { level.clone() };
+        let by = level.rules;
+        let mut sim = Sim::new(level, PLAY_RATE, hp, mods.clone());
         if self.settled {
             sim.settle();
+            // Since version 9 a tap of the horn launches at once, for people. Bots let go of a roof within a tick anyway, and
+            // the lines they play were made without it.
+            sim.player.taps = by >= 9;
         }
         sim
     }
@@ -179,14 +204,14 @@ impl Tape {
     /// The beginning of it, this long.
     pub fn up_to(&self, ticks: u32) -> Self {
         let keys = self.keys.iter().copied().take_while(|k| k.0 < ticks).collect();
-        Self { keys, len: self.len.min(ticks), settled: self.settled }
+        Self { keys, len: self.len.min(ticks), ..self.blank_like() }
     }
 
     /// From its changes and its length in ticks. Nothing, if no attempt can have gone like that.
     pub fn from_changes(keys: Vec<(u32, u16)>, len: u32, settled: bool) -> Option<Self> {
         let in_order = keys.windows(2).all(|k| k[0].0 <= k[1].0);
         let fits = keys.iter().all(|(tick, v)| *tick < len && *v < 1 << 12);
-        (len <= LONGEST && in_order && fits).then_some(Self { keys, len, settled })
+        (len <= LONGEST && in_order && fits).then(|| Self { keys, len, ..Self::blank(settled) })
     }
 }
 

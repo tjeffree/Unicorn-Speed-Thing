@@ -23,7 +23,7 @@ use unicorn::engine::late::Late;
 use unicorn::engine::still::Still;
 use unicorn::engine::web;
 use unicorn::game::app::{App, Page};
-use unicorn::game::HAS_SKY;
+use unicorn::game::{HAS_SKY, HAS_WATER};
 use unicorn::game::pages::splash;
 use unicorn::game::save::{Settings, Shelf};
 use unicorn::game::update::{PAGE, Updates};
@@ -40,6 +40,7 @@ const HELP: &str = "\
 UNICORN SPEED THING
 
   --level ID         go straight to a time trial of a level, such as 7 or 08b
+  --try FILE         play a .lvl file, without keeping any time of it
   --windowed         start in a window, whatever the settings say
   --autoplay         let the built-in bot play the fast line
   --autoplay-safe    let it play the safe line
@@ -48,7 +49,7 @@ UNICORN SPEED THING
 Checking:
   --bench SECONDS    play and draw as fast as possible, then print the frame rate
   --shot FILE        draw one picture without a window, and save it as a PNG
-  --page NAME        what to draw: main, difficulty, levels, carnival, settings, controls, pause, story, outro,
+  --page NAME        what to draw: main, more, difficulty, levels, carnival, settings, controls, pause, story, outro,
                      complete, show-outro, show-complete. story6 is the sixth gift, and story6b once the
                      second of the two is taken. Also workshop, workshop-card, -groups, -many, -group, -name, -fill, -new,
                      -level, -put, -pass, -one, -apart, -play, -go-on, -over, -again,
@@ -64,10 +65,12 @@ UNICORN_ASSETS=folder uses that folder's levels, pictures and sounds instead of 
 UNICORN_SAVES=folder keeps settings and records there.
 ";
 const SKY_HELP: &str = if HAS_SKY { "\nOf the night sky, --page also draws sky, sky-outro, sky-complete and sky-full.\n" } else { "" };
+const WATER_HELP: &str = if HAS_WATER { "\nOf the chapter on water, it draws water, water-outro, water-complete and water-full.\n" } else { "" };
 
 #[derive(Debug, Default, Clone, PartialEq)]
 struct Cli {
     level: Option<String>,
+    file: Option<PathBuf>,
     windowed: bool,
     autoplay: Option<Style>,
     bench: Option<f64>,
@@ -85,6 +88,7 @@ impl Cli {
             let number = |v: String| v.parse::<f64>().map_err(|_| format!("'{v}' is not a number"));
             match a.as_str() {
                 "--level" => cli.level = Some(two_digits(&value()?)),
+                "--try" => cli.file = Some(value()?.into()),
                 "--windowed" => cli.windowed = true,
                 "--autoplay" => cli.autoplay = Some(Style::Fast),
                 "--autoplay-safe" => cli.autoplay = Some(Style::Safe(32.0)),
@@ -98,7 +102,7 @@ impl Cli {
                     let size = v.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
                     cli.size = Some(size.filter(|s| (64..=8192).contains(&s.0) && (64..=8192).contains(&s.1)).ok_or("--size must look like 1280x720")?);
                 }
-                _ => return Err(format!("unknown option {a}\n\n{HELP}{SKY_HELP}")),
+                _ => return Err(format!("unknown option {a}\n\n{HELP}{SKY_HELP}{WATER_HELP}")),
             }
         }
         Ok(cli)
@@ -109,6 +113,9 @@ impl Cli {
         if self.shot.is_none()
             && let Some(Err(e)) = self.page.as_ref().map(|p| app.show(p, now))
         {
+            log::warn!("{e}");
+        }
+        if let Some(Err(e)) = self.file.as_ref().map(|f| app.start_file(f, now)) {
             log::warn!("{e}");
         }
         if let Some(id) = &self.level {
@@ -579,7 +586,7 @@ fn renderer_scenery(app: &mut App, renderer: &mut Renderer) {
 
 fn run() -> Result<(), String> {
     if std::env::args().any(|a| a == "--help" || a == "-h") {
-        println!("{HELP}{SKY_HELP}");
+        println!("{HELP}{SKY_HELP}{WATER_HELP}");
         return Ok(());
     }
     let cli = Cli::parse(std::env::args().skip(1))?;

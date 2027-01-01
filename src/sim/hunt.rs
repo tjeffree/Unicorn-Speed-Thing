@@ -76,7 +76,7 @@ fn play(from: &Node, m: Move, mut tape: Option<&mut Tape>) -> Option<Node> {
             Outcome::Playing => {}
         }
         // Think again at once when something changes.
-        let changed = sim.events.iter().any(|e| matches!(e, Event::Stick | Event::Blink { .. } | Event::Spring | Event::Hook(_) | Event::Bounce { .. } | Event::Load(_) | Event::Pop(_) | Event::Kicked { .. } | Event::Firefly(_)))
+        let changed = sim.events.iter().any(|e| matches!(e, Event::Stick | Event::Blink { .. } | Event::Spring | Event::Hook(_) | Event::Bounce { .. } | Event::Load(_) | Event::Pop(_) | Event::Kicked { .. } | Event::Firefly(_) | Event::Splash { .. } | Event::Climb))
             || sim.player.body.on_floor && !was_on_floor;
         if changed && t >= 1 {
             break;
@@ -91,7 +91,8 @@ fn kind(n: &Node) -> u64 {
     let b = &p.body;
     let cell = |v: f64, by: f64| (v / by).round() as i64 as u64 & 0x3fff;
     let (hold, trick) = match p.hold {
-        Hold::Free => (b.on_floor as u64, 0),
+        // On the water it matters how big the wave is, and in it not much does.
+        Hold::Free => (b.on_floor as u64, if p.wet().under { 8 << 2 } else { ((p.wet().wave * 4.0).ceil() as u64) << 2 }),
         Hold::Ceiling => (2, 0),
         Hold::Wall => (3, 0),
         Hold::Swing(_) => (0, 1),

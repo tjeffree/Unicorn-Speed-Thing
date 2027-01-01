@@ -15,7 +15,7 @@ and can update itself.
 
 - 45 levels in seven places, and a story run with gifts that change how your unicorn moves
 - Time trials with medals, and your best run to race against
-- A carnival of sixteen harder courses for those who finish
+- A carnival of sixteen harder courses for those who finish, with two more places on their way
 - A level builder, with levels and groups of levels you can share as a code
 - Keyboard or controller
 
@@ -31,6 +31,7 @@ and can update itself.
 | Blink down | Down + jump | Down + A |
 | Stick to a wall or ceiling | Hold Shift | Hold X or RB |
 | Launch off it | Shift or Space | X, RB or A |
+| Launch at once | Tap Shift as you touch it | Tap X or RB as you touch it |
 | Restart | R | Back |
 | Pause | Esc | Start |
 

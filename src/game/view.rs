@@ -5,6 +5,7 @@ use super::blocks::{ROOM, lone_blocks, without};
 use super::build::plan::MATERIALS;
 use super::hud::{Hearts, gift_colour};
 use super::joins::{BEHIND, INSIDE, Joins};
+use super::lively::{Pools, Stand};
 use super::play::{Passing, Play};
 use super::trace::Point;
 use crate::chance;
@@ -75,6 +76,8 @@ impl Blink {
 pub struct Scenery {
     pub quads: Vec<Quad>,
     pub props: Range<u32>,
+    /// The same props one by one, for where those that are soft are to move. Nobody has them in a level seen from afar.
+    pub stands: Vec<Stand>,
     /// Where each column of tiles starts, so only visible ones are drawn.
     columns: Vec<u32>,
     /// Gadgets, for levels seen from afar.
@@ -88,7 +91,12 @@ const BEYOND: f32 = 90.0 * TILE;
 
 impl Scenery {
     pub fn new(level: &Level, art: &Art) -> Self {
-        Self::build(level, art, None)
+        Self::build(level, art, None, false)
+    }
+
+    /// For a level that is played, where whatever moves is drawn afresh for every frame and is not in here.
+    pub fn for_play(level: &Level, art: &Art) -> Self {
+        Self::build(level, art, None, Pools::draws(level))
     }
 
     /// A level as part of a bigger world: its ground carries on past its top and bottom, and its
@@ -96,7 +104,7 @@ impl Scenery {
     /// quads are uploaded before these.
     pub fn from_afar(level: &Arc<Level>, art: &Art, text: &mut Type, at: (f32, f32), first: u32) -> Self {
         let still = Play::new(level.clone(), 0, 1, Mods::default(), Instant::now());
-        let mut s = Self::build(level, art, Some((&still, text)));
+        let mut s = Self::build(level, art, Some((&still, text)), false);
         for q in &mut s.quads {
             q.centre = [q.centre[0] + at.0, q.centre[1] + at.1];
         }
@@ -109,7 +117,7 @@ impl Scenery {
         s
     }
 
-    fn build(level: &Level, art: &Art, mut far: Option<(&Play, &mut Type)>) -> Self {
+    fn build(level: &Level, art: &Art, mut far: Option<(&Play, &mut Type)>, no_pools: bool) -> Self {
         let mut c = Canvas::default();
         c.in_world(true);
         let span = (level.w as f32 * TILE, level.h as f32 * TILE);
@@ -118,14 +126,18 @@ impl Scenery {
         let blocks = lone_blocks(level);
         let ground = without(level, &blocks);
         c.quads.reserve(ground.cells().iter().flatten().count());
+        let mut stands = Vec::new();
         for Decoration { name, x, y, flip } in decorate(level, art) {
             if blocks.contains_key(&(x.floor() as i32, y as i32)) {
                 continue;
             }
             let Some(s) = art.find(&format!("biomes/{biome}/props/{name}")) else { continue };
             let middle = ((x as f32 * TILE).round(), y as f32 * TILE - s.h() / 2.0 + 6.0);
-            let area = Area::centred(middle.0, middle.1, s.w(), s.h());
-            c.sprite(&s, area.facing(flip), Colour::WHITE);
+            let area = Area::centred(middle.0, middle.1, s.w(), s.h()).facing(flip);
+            c.sprite(&s, area, Colour::WHITE);
+            if far.is_none() {
+                stands.push(Stand::new(level, biome, &name, s, area, (x, y)));
+            }
         }
         if let Some((_, text)) = &mut far {
             View { canvas: &mut c, text, art, corner: (0.0, 0.0), span, far: (0.0, 0.0) }.goal(level, 0.0, true, true);
@@ -155,6 +167,9 @@ impl Scenery {
                     }
                     continue;
                 };
+                if no_pools && m == Material::Pool {
+                    continue;
+                }
                 if let Some(s) = joins.picture(x, y) {
                     c.sprite(&s, area, Colour::WHITE);
                     continue;
@@ -183,7 +198,7 @@ impl Scenery {
             v.gadgets(play, level, BIOMES[of(level)].thorns, 0.0, 1.0);
             v.goal(level, 0.0, false, true);
         }
-        Self { things: start..c.quads.len() as u32, quads: c.quads, props, columns, _made: joins.made }
+        Self { things: start..c.quads.len() as u32, quads: c.quads, props, stands, columns, _made: joins.made }
     }
 
     /// The tiles between two distances from the level's left edge.
@@ -248,6 +263,12 @@ pub(super) fn dice(i: usize, k: u32) -> f32 {
     chance::at(i as i32, k as i32, 0)
 }
 
+/// From 0 to 1, starting and ending gently.
+pub(super) fn ease(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
 pub(super) fn mix(range: (f32, f32), t: f32) -> f32 {
     range.0 + (range.1 - range.0) * t
 }
@@ -295,7 +316,7 @@ impl View<'_> {
         backdrop(self.canvas, self.art, biome.key, (self.far.0, self.far.1 * (BACKDROP_FALL / fall.max(1.0)).min(1.0)), 1.0);
         self.canvas.in_world(true);
         self.air(&biome.air, time);
-        self.canvas.fixed(scenery.props.clone());
+        play.lively.plants.draw(self, &scenery.stands, t);
         self.eyes(play, t);
         for w in &level.winds {
             self.wind(w, time);
@@ -304,13 +325,19 @@ impl View<'_> {
         let open = play.sim.gadgets.lit();
         self.goal(&level, time, true, open);
         self.passing(play);
+        play.waters.behind(self);
         self.canvas.vivid(true);
         let first = self.canvas.quads.len();
         play.tail.draw(self.canvas, play.player_at(t));
         play.cushion.bend(&mut self.canvas.quads[first..], play.player_at(t));
         self.canvas.vivid(false);
         self.canvas.fixed(scenery.tiles(self.corner.0, self.corner.0 + self.span.0));
+        if let Some(p) = &play.lively.pools {
+            p.draw(self);
+        }
         play.crowd.draw(self.canvas, play.player_at(t), self.corner, self.span);
+        // Under everything that has to be seen.
+        play.lively.ground.draw(self, biome.key, t);
         self.gadgets(play, &level, biome.thorns, time, t);
         self.canvas.vivid(true);
         self.goal(&level, time, false, open);
@@ -476,10 +503,10 @@ impl View<'_> {
         for i in 0..g.shards.len() {
             self.shard(play, i, t);
         }
-        let s = self.art.get("shared/spring");
-        for spring in &g.springs {
-            let (x, y) = (spring.at.x as f32 + 32.0, spring.at.y as f32 - 36.0);
-            self.centred(&s.frame(spring.squashed() as u16, 2), x, y, 1.0, Colour::WHITE);
+        if let Some(s) = &play.lively.springs {
+            for (i, spring) in g.springs.iter().enumerate() {
+                s.spring(self, i, spring.at, t);
+            }
         }
         let s = self.art.get("shared/crumble");
         for (k, c) in g.crumbles.iter().enumerate().filter(|(_, c)| c.alpha > 0.0) {
@@ -580,8 +607,25 @@ impl View<'_> {
         }
         play.cushion.bend(&mut self.canvas.quads[first..], p);
         self.canvas.vivid(false);
+        if let Some(p) = &play.lively.pools {
+            p.cling(self);
+        }
         if play.sim.outcome != Outcome::Finished {
             cues.draw(self, play, x + MIDDLE.0, y);
+        }
+    }
+
+    /// The unicorn with whatever water is in front of it, which belongs to its picture.
+    pub fn lead(&mut self, play: &Play, cues: &Cues, t: f64, gifts: &[usize]) {
+        self.player(play, cues, t, gifts);
+        play.waters.in_front(self);
+        if play.waters.is_washing() {
+            // The great wave has just caught it, and is still on its way out. Somebody who is off again at once has to see
+            // where they are.
+            self.canvas.vivid(true);
+            play.tail.draw(self.canvas, play.player_at(t));
+            self.canvas.vivid(false);
+            self.player(play, cues, t, gifts);
         }
     }
 

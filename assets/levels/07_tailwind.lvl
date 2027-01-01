@@ -39,7 +39,7 @@ rock 159 12 5 2
 boost 159 14 5 2
 
 hint 9 16 The wind carries runners.\nJump with it!
-hint 45 16 Low ledges launch you: hold {kick},\nthen press it again
+hint 45 16 Low ledges launch you: tap {kick}\njust as the horn touches one
 arrow 51 16 right
 arrow 176 16 right
 

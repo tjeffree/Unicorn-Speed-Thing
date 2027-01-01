@@ -31,6 +31,8 @@ pub struct Biome {
     pub key: &'static str,
     pub name: &'static str,
     pub accent: Colour,
+    /// What colour water is there, if there is any. Never red, which is for what hurts.
+    pub water: Colour,
     /// Of the eyes in the ground: always the sky's own haze, never white.
     pub eyes: Colour,
     pub thorns: &'static [&'static str],
@@ -67,6 +69,7 @@ pub static BIOMES: [Biome; 12] = [
         key: "pinelight",
         name: "Pinelight",
         accent: Colour::hex(0x9CDB43),
+        water: Colour::hex(0x2A8CC4),
         eyes: Colour::hex(0x7D9397),
         thorns: BRAMBLES,
         air: Air {
@@ -98,6 +101,7 @@ pub static BIOMES: [Biome; 12] = [
         key: "dunes",
         name: "Whistling Dunes",
         accent: Colour::hex(0xE4D2AA),
+        water: Colour::hex(0x24A3B4),
         eyes: Colour::hex(0x94877E),
         thorns: &["shared/cactus_0", "shared/cactus_1"],
         air: Air {
@@ -126,6 +130,7 @@ pub static BIOMES: [Biome; 12] = [
         key: "deep",
         name: "The Admiring Deep",
         accent: Colour::hex(0x5FCDE4),
+        water: Colour::hex(0x2F7FD0),
         eyes: Colour::hex(0x748198),
         thorns: SPIKES,
         air: Air {
@@ -154,6 +159,7 @@ pub static BIOMES: [Biome; 12] = [
         key: "tangle",
         name: "Tangleglow",
         accent: Colour::hex(0xCE93D8),
+        water: Colour::hex(0x4A78D2),
         eyes: Colour::hex(0x7E789C),
         thorns: BRAMBLES,
         air: Air {
@@ -183,6 +189,7 @@ pub static BIOMES: [Biome; 12] = [
         key: "dawnspire",
         name: "Dawnspire",
         accent: Colour::hex(0xFFD66B),
+        water: Colour::hex(0x3E92D4),
         eyes: Colour::hex(0x8D80A2),
         thorns: SPIKES,
         air: Air {
@@ -217,6 +224,7 @@ pub static BIOMES: [Biome; 12] = [
         key: "hushbell",
         name: "Hushbell",
         accent: Colour::hex(0xA9C4FF),
+        water: Colour::hex(0x4C98DC),
         eyes: Colour::hex(0x6F7CA6),
         thorns: SPIKES,
         air: Air {
@@ -256,6 +264,7 @@ pub static BIOMES: [Biome; 12] = [
         key: "rainbow",
         name: "Rainbow's End",
         accent: Colour::hex(0xFF9EB5),
+        water: Colour::hex(0x36A6E2),
         eyes: Colour::hex(0x9A8FB0),
         thorns: BRAMBLES,
         air: Air {
@@ -291,6 +300,7 @@ pub static BIOMES: [Biome; 12] = [
         key: "carnival",
         name: "The Midway",
         accent: Colour::hex(0xFFA36B),
+        water: Colour::hex(0x3C78C6),
         eyes: Colour::hex(0x8A6486),
         thorns: KNIVES,
         air: Air {
@@ -330,6 +340,7 @@ pub static BIOMES: [Biome; 12] = [
         key: "bigtop",
         name: "The Big Top",
         accent: Colour::hex(0x7FD6C2),
+        water: Colour::hex(0x2F98AE),
         eyes: Colour::hex(0x96705F),
         thorns: KNIVES,
         air: Air {
@@ -370,6 +381,7 @@ pub static BIOMES: [Biome; 12] = [
         key: "planets",
         name: "The Planets",
         accent: Colour::hex(0xFF9F78),
+        water: Colour::hex(0x2C9CB0),
         eyes: Colour::hex(0x8FB8B4),
         thorns: SPIKES,
         air: dust(Colour(1.0, 0.92, 0.78, 0.6)),
@@ -391,6 +403,7 @@ pub static BIOMES: [Biome; 12] = [
         key: "aurora",
         name: "The Aurora",
         accent: Colour::hex(0x6FE0AE),
+        water: Colour::hex(0x2A98A4),
         eyes: Colour::hex(0x86A8D8),
         thorns: SPIKES,
         air: dust(Colour(0.78, 1.0, 0.92, 0.6)),
@@ -411,6 +424,7 @@ pub static BIOMES: [Biome; 12] = [
         key: "nebula",
         name: "The Nebula",
         accent: Colour::hex(0xE69AD8),
+        water: Colour::hex(0x5A78DC),
         eyes: Colour::hex(0xB48AC4),
         thorns: SPIKES,
         air: dust(Colour(1.0, 0.86, 0.96, 0.6)),
@@ -601,10 +615,20 @@ pub fn decorate(level: &Level, art: &Art) -> Vec<Decoration> {
         Some(s) => sow(level, biome, &busy, s),
         None => as_ever(level, biome, busy),
     };
-    back.extend(trees);
+    // Those in water are taken away only now, so that all the others stand where they would without it.
+    let dry = |d: &Decoration| !is_drowned(level, biome, d);
+    back.extend(trees.into_iter().filter(dry));
     back.extend(front);
-    back.extend(plants);
+    back.extend(plants.into_iter().filter(dry));
     back
+}
+
+/// Whether a plant stands on the bed of a lake, where only stones belong. What does grow there is in `water/life.rs`. Under the
+/// sea everything is at home.
+fn is_drowned(level: &Level, biome: &Biome, d: &Decoration) -> bool {
+    let (x, y) = (d.x.floor() as i32, d.y as i32);
+    let under = level.waters.iter().any(|w| x >= w.x && x < w.x + w.w && y > w.y && y <= w.y + w.h);
+    under && biome.key != "deep" && !d.name.starts_with("rock")
 }
 
 /// The trees and the other plants of one of the game's own levels, exactly where the original put them. It rolls the dice
@@ -772,6 +796,23 @@ mod tests {
     }
 
     const PYTHON: [f64; 3] = [0.9459598091798271, 0.03413974194196301, 0.20144746684602977];
+
+    /// Water takes away what would be under it, but for the stones, and moves nothing else.
+    #[test]
+    fn dry_plants_do_not_grow_under_water() {
+        let level = |more: &str| {
+            let text = format!("biome pinelight\nsize 160 30\nspawn 3 20\ngoal 150 20\nrock 0 20 40 10\nrock 40 24 60 6\nrock 100 20 60 10\n{more}");
+            Level::parse("99", &text).unwrap()
+        };
+        for scatter in ["", "scatter 8\n"] {
+            let (dry, wet) = (level(scatter), level(&format!("water 40 20 60 4\n{scatter}")));
+            let (was, is) = (decorate(&dry, &ART), decorate(&wet, &ART));
+            let bed = |d: &&Decoration| d.y == 24.0 && !d.name.starts_with("rock");
+            assert!(was.iter().filter(bed).count() > 15 && is.iter().filter(bed).count() == 0);
+            assert!(is.iter().any(|d| d.y == 24.0), "the stones stay");
+            assert!(is.iter().eq(was.iter().filter(|d| !bed(d))));
+        }
+    }
 
     // ------------------------------------------------------------ levels made in the builder
 

@@ -13,10 +13,12 @@
 use super::biome::BELLS;
 use super::crowd::Crowd;
 use super::cushion::{Cushion, caught};
+use super::lively::Lively;
 use super::save::Audience;
 use super::tail::{Pull, Tail, colours};
 use super::tent::dashes;
 use super::trace::Attempt;
+use super::water::Waters;
 use crate::engine::audio::Audio;
 use crate::engine::input::{Bindings, Hands, Happened, What};
 use crate::sim::bot::{Bot, Style};
@@ -183,6 +185,9 @@ pub struct Play {
     tail_at: Pull,
     /// The ring each lantern catches in, as the ends of dashes round its middle.
     pub rings_of_light: Vec<Dashes>,
+    /// What the water looks like, and what else is livelier than its picture.
+    pub waters: Waters,
+    pub lively: Lively,
     /// The player's health changed since the last frame.
     pub was_hurt: bool,
     pub restarted: bool,
@@ -217,6 +222,8 @@ impl Play {
             hints: vec![0.0; level.hints.len()],
             eyes: vec![0.0; level.eyes.len()],
             rings_of_light: rings_of_light(&level),
+            waters: Waters::new(&level),
+            lively: Lively::new(&level),
             bot: None,
             lost: 0,
             was_hurt: false,
@@ -271,6 +278,8 @@ impl Play {
         self.cushion.restart();
         self.tail_at = pull(&self.sim, self.sim.player.body.pos);
         self.tail.restart(&self.tail_at);
+        self.waters.restart();
+        self.lively.restart();
         self.restarted = true;
         self.settle();
     }
@@ -287,6 +296,8 @@ impl Play {
         self.hints = still_open(&level.hints, &old.hints, &self.hints);
         self.eyes = still_open(&level.eyes, &old.eyes, &self.eyes);
         self.rings_of_light = rings_of_light(&level);
+        self.waters = Waters::new(&level);
+        self.lively = Lively::new(&level);
         if self.waiting {
             self.sim.level = level;
             self.begin_again();
@@ -317,7 +328,7 @@ impl Play {
         let size = self.sim.level.size_px();
         let pos = self.sim.player.body.pos;
         Seen {
-            pos,
+            pos: pos + V2::new(0.0, self.waters.dip()),
             camera: (pos + CAMERA_AT + self.look + self.cushion.slip()).clamp(HALF_SCREEN, size - HALF_SCREEN),
             shards: self.sim.gadgets.shards.iter().map(|s| s.fallen).collect(),
             crumbles: self.sim.gadgets.crumbles.iter().map(|c| c.offset).collect(),
@@ -376,6 +387,7 @@ impl Play {
                 self.flown = THROWN_FOR;
             }
             self.lean(1.0 / PLAY_RATE.hz() as f64);
+            self.lively.feel(&self.sim);
             self.notice(audio);
             // Slows at once, and picks up again gently if the goal was missed after all.
             let pace = if self.slows { self.tension(&controls) } else { 1.0 };
@@ -424,8 +436,8 @@ impl Play {
         let p = &self.sim.player;
         let v = p.body.vel;
         // Nobody looks up when they jump, but being thrown goes a lot higher.
-        let up = if p.thrown() { v.y } else { v.y.max(0.0) };
-        let (down, most) = if self.level().is_course() || self.level().is_star() { (DIVE_DOWN, MOST_DIVE) } else { (LOOK_DOWN, MOST_LOOK.y) };
+        let up = if p.thrown() || p.wet().lifted { v.y } else { v.y.max(0.0) };
+        let (down, most) = if self.level().is_past_story() { (DIVE_DOWN, MOST_DIVE) } else { (LOOK_DOWN, MOST_LOOK.y) };
         let mut to = V2::new((v.x * LOOK_AHEAD).clamp(-MOST_LOOK.x, MOST_LOOK.x), (up * down).clamp(-MOST_LOOK.y, most));
         // Thrown back the other way, there is no time to swing round gently.
         self.flown -= dt;
@@ -441,6 +453,7 @@ impl Play {
             to = V2::new(self.look.x, 0.0);
         }
         self.cushion.feel(p, dt);
+        self.waters.feel(p, dt);
         self.look += (to - self.look) * (1.0 - (-quick * dt).exp());
         let new = self.see();
         self.before = std::mem::replace(&mut self.after, new);
@@ -463,7 +476,20 @@ impl Play {
                     audio.play_at("sfx_jump", 1.0 + 0.8 * faster as f32);
                     continue;
                 }
-                Event::Jump if self.sim.events.iter().any(|e| matches!(e, Event::Hop(_))) => continue,
+                Event::Jump if self.sim.events.iter().any(|e| matches!(e, Event::Hop(_) | Event::Crest { .. })) => continue,
+                Event::Crest { at, wave, tiles } => {
+                    self.waters.launched(at, wave, tiles);
+                    self.tail.glint();
+                    audio.play_at("sfx_crest", 1.25 - 0.35 * wave as f32);
+                    continue;
+                }
+                Event::Splash { at, speed, under } => {
+                    self.waters.splashed(at, speed, under);
+                    // The harder it comes down, the deeper.
+                    audio.play_at(if under { "sfx_splash" } else { "sfx_skim" }, 1.25 - 0.45 * (speed / 1400.0).min(1.0) as f32);
+                    continue;
+                }
+                Event::Climb => ("sfx_jump", 0.05),
                 Event::Jump => ("sfx_jump", 0.05),
                 Event::Stick => ("sfx_stick", 0.05),
                 Event::Kick => {
@@ -538,6 +564,7 @@ impl Play {
                 }
                 Event::Swallowed => {
                     self.was_hurt = true;
+                    self.waters.swallowed();
                     ("sfx_dark", 0.0)
                 }
                 // Blink coming back has a sound of its own.
@@ -580,6 +607,9 @@ impl Play {
         let to = pull(&self.sim, self.player_at(t));
         self.tail.animate(&self.tail_at, &to, &self.sim.player, dt);
         self.tail_at = to;
+        self.waters.chased(self.sim.gadgets.dark.as_ref(), t);
+        self.waters.animate(&self.sim.level, &self.sim.player, to.at, dt);
+        self.lively.animate(&self.sim, to.at, dt);
         let finished = self.sim.outcome == Outcome::Finished;
         self.crowd.animate(watching, to.at, self.tail.lit(), finished);
         for e in &mut self.effects {

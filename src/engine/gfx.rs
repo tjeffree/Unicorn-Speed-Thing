@@ -38,6 +38,10 @@ pub const DISC: u32 = 6;
 pub const FRAME: u32 = 7;
 pub const STROKE: u32 = 8;
 pub const RAINBOW: u32 = 9;
+/// Water. Its highest twelve bits are a clock: see [`super::canvas::Canvas::water`].
+pub const WATER: u32 = 10;
+/// A toxic pool, with a clock like that of water.
+pub const GOO: u32 = 11;
 /// Set on quads placed in the world, which move with the camera.
 pub const IN_WORLD: u32 = 1 << 16;
 /// Set on quads placed on the screen that are still part of the world, such as the sky.

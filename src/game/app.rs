@@ -10,13 +10,15 @@ use super::build::plan::{Plan, SEEDS};
 use super::build::tour::{self, Tour};
 use super::build::workshop::{self, Heard, Item, Naming, Own, Step, Workshop};
 use super::carnival;
+use super::adventures::{self, Card, State};
+use super::lakeside;
 use super::nightsky;
 use super::crowd::Crowd;
 use super::gifts::{self, Giving, Told};
 use super::hud::{Hud, timing, verdict};
 use super::menu::{Ask, Menu, Pen};
 use super::outro::{Outro, rehearse};
-use super::pages::{self, Finished};
+use super::pages::{self, Chapter, Finished};
 use super::photo::Photo;
 use super::play::{HALF_SCREEN, Play, Signal};
 use super::review::{self, Review};
@@ -62,8 +64,11 @@ pub enum Page {
     Main,
     Difficulty,
     Levels,
+    /// What there is besides the story.
+    More,
     Carnival,
     Sky,
+    Lake,
     Settings,
     Controls,
     Level,
@@ -237,6 +242,21 @@ pub struct Orders {
     pub scenery: Option<Vec<Quad>>,
 }
 
+/// Where in the list of levels the story is, and each of the chapters besides it. One that is not in this build has none.
+#[derive(Default)]
+struct Sets([Range<usize>; Which::ALL.len()]);
+
+impl Sets {
+    fn of(&self, which: Which) -> Range<usize> {
+        self.0[which as usize].clone()
+    }
+
+    /// The one that has the level at this place in the list.
+    fn whose(&self, i: usize) -> Option<Which> {
+        Which::ALL.into_iter().find(|w| self.0[*w as usize].contains(&i))
+    }
+}
+
 pub struct App {
     pub canvas: Canvas,
     pub text: Type,
@@ -246,10 +266,11 @@ pub struct App {
     /// Drawn in the corner when asked for.
     pub fps: String,
     pub art: Arc<Art>,
-    /// The story's levels, then the carnival's courses, then the stars of the sky, and where the last two begin.
+    /// All of the game's own levels, and which of them belong together.
     levels: Vec<Arc<Level>>,
-    carnival: usize,
-    sky: usize,
+    sets: Sets,
+    /// When the game began, for what moves on a page.
+    began: Instant,
     /// The level played last, to know a new one from another go.
     last_level: Option<usize>,
     medals: BTreeMap<String, Medals>,
@@ -296,18 +317,17 @@ pub struct App {
 
 impl App {
     pub fn new(art: Arc<Art>, shelf: Shelf, mut audio: Audio, now: Instant) -> Result<Self, String> {
-        let mut levels = super::levels()?;
-        if levels.is_empty() {
-            return Err("there are no levels".into());
+        let (mut levels, mut medals, mut sets) = (Vec::new(), BTreeMap::new(), Sets::default());
+        for which in Which::ALL {
+            let some = super::read(which.folder())?;
+            if !some.is_empty() {
+                medals.append(&mut Medals::all(&assets::text(&format!("{}times.json", which.folder())))?);
+            }
+            sets.0[which as usize] = levels.len()..levels.len() + some.len();
+            levels.extend(some);
         }
-        let carnival = levels.len();
-        levels.extend(super::courses()?);
-        let sky = levels.len();
-        levels.extend(super::stars()?);
-        let mut medals = Medals::all(&assets::text("levels/times.json"))?;
-        medals.append(&mut Medals::all(&assets::text("courses/times.json"))?);
-        if super::HAS_SKY {
-            medals.append(&mut Medals::all(&assets::text("sky/times.json"))?);
+        if sets.of(Which::Story).is_empty() {
+            return Err("there are no levels".into());
         }
         if let Some(l) = levels.iter().find(|l| !medals.contains_key(&l.id)) {
             return Err(format!("times.json has no times for level {}", l.id));
@@ -324,8 +344,8 @@ impl App {
             fps: String::new(),
             art,
             levels,
-            carnival,
-            sky,
+            sets,
+            began: now,
             medals,
             story: Story::parse(&assets::text("story.json"))?,
             records: shelf.records(),
@@ -419,8 +439,9 @@ impl App {
             self.read_library();
             self.workshop.back_to = None;
         }
-        // The original has the hardest difficulty chosen to begin with.
-        self.menu.turn_to(if page == Page::Difficulty { 2 } else { 0 });
+        // The original has the hardest difficulty chosen to begin with. And whoever comes back from somewhere is still at it.
+        let back = if page == Page::More { self.besides().iter().filter(|b| b.1 == State::Open).position(|b| adventures::page_of(b.0) == self.page) } else { None };
+        self.menu.turn_to(if page == Page::Difficulty { 2 } else { back.unwrap_or(0) });
         self.page = page;
         if !matches!(page, Page::Level | Page::Settings | Page::Controls | Page::Review) {
             (self.play, self.paused, self.results, self.photo) = (None, false, None, None);
@@ -458,7 +479,7 @@ impl App {
     fn enter(&mut self, level: Arc<Level>, index: usize, title: String, hp: i32, mods: Mods, now: Instant) {
         // The old one goes first, or there might not be room for the pictures of both.
         self.scenery = Scenery::default();
-        self.scenery = Scenery::new(&level, &self.art);
+        self.scenery = Scenery::for_play(&level, &self.art);
         self.orders.scenery = Some(std::mem::take(&mut self.scenery.quads));
         let mut play = Play::new(level.clone(), index, hp, mods, now);
         play.crowd = Crowd::new(&level, BIOMES[biome::of(&level)].eyes, self.settings.audience);
@@ -478,22 +499,30 @@ impl App {
         self.open(Page::Level);
     }
 
-    /// Whether the level at this place in the list has been opened yet.
-    pub fn may_play(&self, i: usize) -> bool {
-        match i {
-            _ if i < self.carnival => true,
-            _ if i < self.sky => i < self.carnival + self.courses_open(),
-            _ => i < self.sky + self.stars_open(),
+    /// The levels of the story, or of a chapter.
+    fn levels_in(&self, which: Which) -> &[Arc<Level>] {
+        &self.levels[self.sets.of(which)]
+    }
+
+    /// How many of them can be played, which are always the first so many.
+    fn open_in(&self, which: Which) -> usize {
+        let levels = self.levels_in(which);
+        match which {
+            Which::Story => levels.len(),
+            Which::Show => carnival::open(levels, &self.records),
+            Which::Sky => nightsky::open(levels, &self.records),
+            Which::Lake => lakeside::open(levels, &self.records),
         }
     }
 
-    /// Whether there is a level at this place in the list for somebody at the one before to go on to.
-    fn may_go_to(&self, i: usize) -> bool {
-        match i {
-            _ if i <= self.carnival => i < self.carnival,
-            _ if i <= self.sky => i < self.carnival + self.courses_open(),
-            _ => i < self.sky + self.stars_open(),
-        }
+    /// Whether the level at this place in the list has been opened yet.
+    pub fn may_play(&self, i: usize) -> bool {
+        self.sets.whose(i).is_some_and(|w| i < self.sets.of(w).start + self.open_in(w))
+    }
+
+    /// Whether there is a level after the one at this place for somebody to go on to. Nobody goes on from one chapter to another.
+    fn may_go_on_from(&self, i: usize) -> bool {
+        self.sets.whose(i).is_some_and(|w| i + 1 < self.sets.of(w).start + self.open_in(w))
     }
 
     /// Finds out where your best run and the author's went. It takes a few hundredths of a second, so
@@ -957,11 +986,21 @@ impl App {
         self.enter_level(index, TRIAL_HP, Mods::default(), now);
     }
 
+    /// Plays a level from a file, to try out something new. No times of it are kept.
+    pub fn start_file(&mut self, file: &std::path::Path, now: Instant) -> Result<(), String> {
+        let text = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
+        let name = file.file_stem().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        let level = Level::parse(&name, &text)?;
+        (self.run, self.trying) = (None, Some(Trying { drawing: false, practice: true, run: None, beat: None }));
+        self.enter_own(Arc::new(level), now);
+        Ok(())
+    }
+
     pub fn start_run(&mut self, hp: i32, now: Instant) {
         self.begin(Which::Story, hp, now);
     }
 
-    /// Starts the whole show, or the whole sky.
+    /// Starts the whole show, the whole sky, or the whole way across the water.
     pub fn begin_whole(&mut self, which: Which, now: Instant) {
         self.begin(which, TRIAL_HP, now);
     }
@@ -973,35 +1012,37 @@ impl App {
         self.enter_level(first, hp, self.story.rules(hp, &[]), now);
     }
 
-    /// A run of the story, of the whole show or of the whole sky, before its first level.
+    /// A run of the story, or of a whole chapter, before its first level.
     fn new_run(&self, which: Which, hp: i32) -> Run {
-        let levels = match which {
-            Which::Story => 0..self.carnival,
-            Which::Show => self.carnival..self.sky,
-            Which::Sky => self.sky..self.levels.len(),
-        };
-        Run { hp, which, levels, ..Run::default() }
+        Run { hp, which, levels: self.sets.of(which), ..Run::default() }
     }
 
     /// The carnival opens once the story has been finished, one way or the other.
     pub fn carnival_is_open(&self) -> bool {
-        let story = &self.levels[..self.carnival];
-        let through = |d: &Done| d.splits.len() >= FULL_STORY && !d.splits[0].0.starts_with('s');
-        self.runs.done.iter().any(through) || story.iter().all(|l| self.records.best(&l.id).is_some())
+        let story = self.levels_in(Which::Story);
+        let through = |d: &Done| d.splits.len() >= FULL_STORY && story.iter().any(|l| l.id == d.splits[0].0);
+        self.runs.done.iter().any(through) || self.records.finished(story) == story.len()
     }
 
     /// The night sky opens once the carnival's finale has been finished, by itself or in a whole show.
     pub fn sky_is_open(&self) -> bool {
-        let Some(finale) = self.levels[self.carnival..self.sky].last().filter(|_| self.sky < self.levels.len()) else { return false };
+        let Some(finale) = self.levels_in(Which::Show).last().filter(|_| !self.sets.of(Which::Sky).is_empty()) else { return false };
         self.records.best(&finale.id).is_some() || self.runs.done.iter().any(|d| d.splits.last().is_some_and(|s| s.0 == finale.id))
     }
 
-    fn stars_open(&self) -> usize {
-        nightsky::open(&self.levels[self.sky..], &self.records)
-    }
-
-    fn courses_open(&self) -> usize {
-        carnival::open(&self.levels[self.carnival..self.sky], &self.records)
+    /// What there is besides the story once that is finished, and will be, in the order it comes out. Before then there is
+    /// nothing.
+    pub fn besides(&self) -> Vec<(Which, State)> {
+        if !self.carnival_is_open() {
+            return Vec::new();
+        }
+        let water = if super::HAS_WATER { State::Open } else { State::Soon };
+        let sky = match super::HAS_SKY {
+            false => State::Soon,
+            true if self.sky_is_open() => State::Open,
+            true => State::Shut("Opens after the carnival's finale"),
+        };
+        vec![(Which::Show, State::Open), (Which::Lake, water), (Which::Sky, sky)]
     }
 
     /// Goes back to a run that was put aside.
@@ -1097,7 +1138,7 @@ impl App {
         let Some(run) = self.run.as_mut() else { return };
         run.best = match &run.tour {
             Some(tour) => tour.best(&self.runs),
-            None => self.runs.best(run.hp, run.levels.len()),
+            None => self.runs.best(run.hp, &self.levels[run.levels.clone()]),
         }
         .cloned();
         if self.autoplay.is_some() {
@@ -1274,14 +1315,14 @@ impl App {
                 let home = match self.play.as_ref().map(|p| p.level()) {
                     Some(l) if l.is_course() => Page::Carnival,
                     Some(l) if l.is_star() => Page::Sky,
+                    Some(l) if l.is_lake() => Page::Lake,
                     _ => self.run.as_ref().map_or(Page::Levels, Run::home),
                 };
                 self.open(home);
             }
             Do::Next => {
-                let next = self.play.as_ref().map_or(0, |p| p.index + 1);
-                if self.may_go_to(next) {
-                    self.start_trial(next, now);
+                if let Some(i) = self.play.as_ref().map(|p| p.index).filter(|i| self.may_go_on_from(*i)) {
+                    self.start_trial(i + 1, now);
                 }
             }
             Do::Review => {
@@ -1322,7 +1363,15 @@ impl App {
         match page {
             "" => {}
             _ if page.starts_with("sky") && !super::HAS_SKY => return Err("the night sky is not in this build".into()),
+            _ if page.starts_with("water") && !super::HAS_WATER => return Err("the chapter on water is not in this build".into()),
             "main" => self.open(Page::Main),
+            "more" => {
+                // As somebody sees it who has just finished the story.
+                for l in &self.levels[self.sets.of(Which::Story)] {
+                    self.records.submit(&l.id, self.medals[&l.id].time(Medal::Bronze));
+                }
+                self.open(Page::More);
+            }
             "main-update" | "main-updating" | "main-updated" | "main-not-updated" => {
                 let v = Version(1, 23, 0);
                 self.updates.news = match page {
@@ -1342,17 +1391,23 @@ impl App {
                 self.open(Page::Levels);
             }
             "carnival" => {
-                for (i, l) in self.levels[self.carnival..self.sky].iter().enumerate().take(7) {
+                for (i, l) in self.levels[self.sets.of(Which::Show)].iter().enumerate().take(7) {
                     let m = &self.medals[&l.id];
                     self.records.submit(&l.id, [m.time(Medal::Silver), m.time(Medal::Gold), m.time(Medal::Author)][i % 3]);
                 }
                 self.open(Page::Carnival);
             }
             "sky" => {
-                for (i, l) in self.levels[self.sky..].iter().enumerate().take(18).filter(|l| l.0 % 7 != 3) {
+                for (i, l) in self.levels[self.sets.of(Which::Sky)].iter().enumerate().take(18).filter(|l| l.0 % 7 != 3) {
                     self.records.submit(&l.id, self.medals[&l.id].time(Medal::ALL[i * 5 % 4]));
                 }
                 self.open(Page::Sky);
+            }
+            "water" => {
+                for (i, l) in self.levels[self.sets.of(Which::Lake)].iter().enumerate().take(3) {
+                    self.records.submit(&l.id, self.medals[&l.id].time(Medal::ALL[i % 4]));
+                }
+                self.open(Page::Lake);
             }
             "workshop" | "workshop-card" => {
                 self.read_library();
@@ -1400,8 +1455,8 @@ impl App {
                     _ => {}
                 }
             }
-            "outro" | "complete" | "show-outro" | "show-complete" | "sky-outro" | "sky-complete" => {
-                let which = if page.starts_with("show") { Which::Show } else if page.starts_with("sky") { Which::Sky } else { Which::Story };
+            "outro" | "complete" | "show-outro" | "show-complete" | "sky-outro" | "sky-complete" | "water-outro" | "water-complete" => {
+                let which = if page.starts_with("show") { Which::Show } else if page.starts_with("sky") { Which::Sky } else if page.starts_with("water") { Which::Lake } else { Which::Story };
                 let run = self.new_run(which, TRIAL_HP);
                 let gifts = if which == Which::Story { vec![0, 1, 1, 0, 1, 0, 1] } else { vec![] };
                 self.run = Some(Run { gifts, tape: rehearse(&self.levels, run.levels.clone()), ..run });
@@ -1541,7 +1596,8 @@ impl App {
             }
             Page::Remix => self.open(Page::Workshop),
             Page::Complete => self.open(self.run.as_ref().map_or(Page::Main, Run::home)),
-            Page::Difficulty | Page::Levels | Page::Carnival | Page::Sky | Page::Settings => self.open(Page::Main),
+            Page::Carnival | Page::Sky | Page::Lake => self.open(Page::More),
+            Page::Difficulty | Page::Levels | Page::More | Page::Settings => self.open(Page::Main),
             Page::Main | Page::Story | Page::Outro | Page::Builder => {}
         }
     }
@@ -1764,10 +1820,11 @@ impl App {
         if matches!(self.page, Page::Level | Page::Review) {
             self.draw_level(now);
         }
-        // Neither is worth asking every frame of a level.
-        let carnival_open = matches!(self.page, Page::Main | Page::Complete | Page::Remix) && self.carnival_is_open();
+        // None of this is worth asking every frame of a level.
+        let besides = if matches!(self.page, Page::Main | Page::More) { self.besides() } else { Vec::new() };
+        let carnival_open = matches!(self.page, Page::Complete | Page::Remix) && self.carnival_is_open();
         let sky_open = carnival_open && self.sky_is_open();
-        let more = self.results.is_some() && self.play.as_ref().is_some_and(|p| self.may_go_to(p.index + 1));
+        let more = self.results.is_some() && self.play.as_ref().is_some_and(|p| self.may_go_on_from(p.index));
         self.workshop.on_pad = self.hands.on_pad;
         if self.page == Page::Builder
             && let Some(b) = &mut self.builder
@@ -1783,14 +1840,19 @@ impl App {
         };
         let mut pen = Pen { canvas: &mut self.canvas, text: &mut self.text, art: &self.art, menu: &mut self.menu };
         pen.canvas.in_world(false);
+        let time = now.saturating_duration_since(self.began).as_secs_f32();
+        let chapter = |which: Which| {
+            let levels = self.sets.of(which);
+            Chapter { first: levels.start, levels: &self.levels[levels], medals: &self.medals, records: &self.records, runs: &self.runs, time }
+        };
         match self.page {
             Page::Main => {
                 let open = self.runs.open.as_ref().map(|o| {
                     let at = o.legs.last().map_or(0, |l| self.levels.iter().position(|m| m.id == l.level).map_or(0, |i| i + 1));
-                    let level = &self.levels[at.min(self.carnival - 1)];
+                    let level = &self.levels[at.min(self.sets.of(Which::Story).end - 1)];
                     format!("{}  {},  {}", level.id, level.name, long_clock(o.legs.iter().map(|l| l.ticks).sum()))
                 });
-                pages::main_menu(&mut pen, open.as_deref(), carnival_open, sky_open);
+                pages::main_menu(&mut pen, open.as_deref(), !besides.is_empty());
                 // Whoever does not want to hear of new ones still hears how the one is doing that they asked for.
                 let news = match self.updates.news {
                     News::Out(_) if !self.settings.updates => News::Nothing,
@@ -1798,17 +1860,15 @@ impl App {
                 };
                 pages::version(&mut pen, Version::this(), news);
             }
-            Page::Difficulty => pages::difficulty(&mut pen, &self.runs, self.carnival),
-            Page::Levels => pages::level_list(&mut pen, &self.levels[..self.carnival], &self.medals, &self.records),
-            Page::Carnival => {
-                let courses = &self.levels[self.carnival..self.sky];
-                let bill = carnival::Bill { courses, first: self.carnival, medals: &self.medals, records: &self.records, runs: &self.runs };
-                carnival::page(&mut pen, &bill);
+            Page::Difficulty => pages::difficulty(&mut pen, &self.runs, &self.levels[self.sets.of(Which::Story)]),
+            Page::Levels => pages::level_list(&mut pen, &self.levels[self.sets.of(Which::Story)], &self.medals, &self.records),
+            Page::More => {
+                let cards: Vec<Card> = besides.iter().map(|(which, state)| Card { which: *which, state: *state, levels: chapter(*which).levels }).collect();
+                adventures::page(&mut pen, &cards, &self.records, time);
             }
-            Page::Sky => {
-                let stars = &self.levels[self.sky..];
-                nightsky::page(&mut pen, &nightsky::Chart { stars, first: self.sky, medals: &self.medals, records: &self.records, runs: &self.runs });
-            }
+            Page::Carnival => carnival::page(&mut pen, &chapter(Which::Show)),
+            Page::Sky => nightsky::page(&mut pen, &chapter(Which::Sky)),
+            Page::Lake => lakeside::page(&mut pen, &chapter(Which::Lake)),
             Page::Settings => pages::settings(&mut pen, &self.settings, self.audio.song(), self.updates.has_setting()),
             Page::Controls => pages::controls(&mut pen, &self.settings, self.waiting_for),
             Page::Review => {
@@ -1836,8 +1896,8 @@ impl App {
             }
             Page::Workshop => workshop::page(&mut pen, &mut self.workshop, &self.library, &self.records, &self.runs),
             Page::Remix => {
-                // Nothing is given away that has not been opened yet.
-                let all = if sky_open { self.levels.len() } else if carnival_open { self.sky } else { self.carnival };
+                // Nothing is given away that has not been opened yet. Those on water are not there, for the builder has none.
+                let all = self.sets.of(if sky_open { Which::Sky } else if carnival_open { Which::Show } else { Which::Story }).end;
                 workshop::remix(&mut pen, &self.levels[..all]);
             }
             Page::Outro | Page::Builder => {}
@@ -1913,6 +1973,7 @@ impl App {
         let mut view = View { canvas: &mut self.canvas, text: &mut self.text, art: &self.art, corner: (camera.x, camera.y), span, far };
         view.world(play, &self.scenery, t, &sign);
         if let Some(review) = &self.review {
+            play.waters.in_front(&mut view);
             return review.draw(&mut view);
         }
         let rival = match self.settings.ghost {
@@ -1930,7 +1991,8 @@ impl App {
         if let Some(photo) = &self.photo {
             photo.draw(&mut view);
         }
-        view.player(play, cues, t, self.run.as_ref().map_or(&[], |r| &r.gifts));
+        let gifts: &[usize] = self.run.as_ref().map_or(&[], |r| &r.gifts);
+        view.lead(play, cues, t, gifts);
         self.canvas.in_world(false);
         if let Some(photo) = &self.photo {
             if !self.paused {

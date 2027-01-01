@@ -1,26 +1,36 @@
-## New in 1.4.1: tidier ground
+## New in 1.5.0: everything moves
 
-Rock and wood used to meet in a straight cut. Now they join up:
+The levels look livelier. Things in them now move the way the tail does:
 
-- Where the wood grew there, stones lie across the line between the two.
-- Where somebody built it, as at the carnival, a strip of trim runs along it.
-- It works in the level builder too, while you draw.
+- Springs give, shoot up and wobble until they are still.
+- Toxic pools bubble. They dent where you tread and stick to your legs.
+- The ground throws up bits when you land, gallop or hop uphill.
+- Grass and flowers bend when you run past, and in the wind.
 
-Rubber and rainbow ground have had small repairs, and the fallen logs in the pine forest are round at both ends.
+### Tap the horn
 
-It only looks different. Your times still count, and so do all the codes for levels and groups.
+Press the horn just as you touch a ceiling or a wall, and you launch at once. If you have it out for longer, it sticks as it
+always did. After a launch up a wall, keep the horn or jump held to go higher.
 
-### New in 1.4.0: the game updates itself
+This works in all of the game's own levels, and in new ones that you make. Levels that were made before play as they did.
+Your times and ghosts still count, and so do all the codes for levels and groups.
 
-When there is a new version, there is a button for it at the bottom of the title screen. It downloads the new version while
-you play on. Then restart the game, or just start it again another day.
+### Coming soon
 
-- If the update does not work, for example because the game is in a folder it may not write to, the button opens this page
-  so that you can download it yourself.
-- To find out, the game asks GitHub for the latest version once, as it starts. It sends nothing about you. You can turn this
-  off with *Look for new versions* in the settings.
+Once you have finished the story, the title screen has a new page, *More Adventures*. The carnival has moved there, and two new
+places are on their way:
 
-If you have 1.3.0 or older, fetch this version by hand. After that the game does it for you.
+- **The Wide Water:** run fast enough and the water carries you.
+- **The Night Sky:** kickers, wires and clouds, high above everything else.
+
+### Also
+
+Paper in a floor no longer stops you when you run over it.
+
+## Updating
+
+From 1.4.0 on, there is a button for it at the bottom of the title screen. If you have 1.3.0 or older, fetch this version by
+hand. After that the game does it for you.
 
 ## Installing
 

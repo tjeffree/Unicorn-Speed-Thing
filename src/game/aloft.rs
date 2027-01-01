@@ -3,6 +3,7 @@
 use super::play::{Passing, Play};
 use super::view::{GOLD, INK, TILE, View, dice, mix};
 use crate::engine::canvas::{Area, Colour};
+use crate::engine::gfx::SCREEN;
 use crate::sim::level::Blow;
 use crate::sim::player::HANGS_BY;
 use crate::sim::{PLAY_RATE, V2, finish};
@@ -31,25 +32,17 @@ fn seconds(ticks: u32) -> f32 {
 impl View<'_> {
     /// Everything that is up there and waiting, and what is coming.
     pub(super) fn aloft(&mut self, play: &Play, time: f32, t: f64) {
-        self.kickers(play);
+        self.kickers(play, t);
         self.winks(play);
         self.wires(play, time, t);
         self.fireflies(play, time, t);
         self.dark(play, time, t);
     }
 
-    fn kickers(&mut self, play: &Play) {
-        let g = &play.sim.gadgets;
-        if g.kickers.is_empty() {
-            return;
-        }
-        let s = self.art.get("shared/kicker");
-        for k in &g.kickers {
-            let (x, y) = spot(k.at);
-            for i in 0..k.tiles {
-                let part = if k.tiles == 1 { 3 } else if i == 0 { 0 } else if i + 1 == k.tiles { 2 } else { 1 };
-                let a = Area::new(x, y + i as f32 * TILE, TILE, TILE);
-                self.put(&s.frame(part + 4 * k.squashed() as u16, 8), a.facing(k.left), Colour::WHITE);
+    fn kickers(&mut self, play: &Play, t: f64) {
+        if let Some(s) = &play.lively.springs {
+            for (i, k) in play.sim.gadgets.kickers.iter().enumerate() {
+                s.kicker(self, i, (k.at, k.tiles, k.left), t);
             }
         }
     }
@@ -108,6 +101,15 @@ impl View<'_> {
             return;
         }
         let peg = self.art.get("shared/peg");
+        // From further off its art pixels would be too small to see.
+        let lively = play.lively.wires.as_ref().filter(|_| self.span.0 < SCREEN.0 * 1.25);
+        if let Some(l) = lively {
+            l.draw(self);
+            for (w, at) in g.wires.iter().flat_map(|w| [(w, w.from), (w, w.to)]) {
+                self.centred(&peg.frame(w.gold as u16, 2), at.x as f32, at.y as f32, 1.0, Colour::WHITE);
+            }
+            return l.draw_sparks(self);
+        }
         for w in &g.wires {
             let (a, b) = (spot(w.from), spot(w.to));
             let around = Area::new(a.0.min(b.0), a.1.min(b.1), (a.0 - b.0).abs(), (a.1 - b.1).abs());
@@ -223,9 +225,11 @@ impl View<'_> {
     /// What comes after the unicorn, with a ragged front, and eyes in it.
     fn dark(&mut self, play: &Play, time: f32, t: f64) {
         let Some(d) = play.sim.gadgets.dark else { return };
+        if d.wave {
+            return play.waters.tide(self);
+        }
         let on = if d.way == Blow::Right { 1.0 } else { -1.0f32 };
-        // It has moved on by the end of the tick, and this frame is somewhere before that.
-        let edge = (d.edge - on as f64 * d.speed * (1.0 - t) / PLAY_RATE.hz() as f64) as f32;
+        let edge = d.edge_at(t) as f32;
         let upright = d.way != Blow::Up;
         let (low, high) = if upright { (self.corner.1, self.span.1) } else { (self.corner.0, self.span.0) };
         let (from, seen) = if upright { (self.corner.0, self.span.0) } else { (self.corner.1, self.span.1) };

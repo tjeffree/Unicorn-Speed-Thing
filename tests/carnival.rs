@@ -8,7 +8,7 @@ use unicorn::game::save::{Medal, Medals};
 use unicorn::sim::bot::{self, Style};
 use unicorn::sim::level::Level;
 use unicorn::sim::mods::Mods;
-use unicorn::sim::{Event, Outcome, PLAY_RATE, Sim, V2};
+use unicorn::sim::{Controls, Event, Outcome, PLAY_RATE, Sim, V2};
 
 fn courses() -> Vec<Arc<Level>> {
     unicorn::game::courses().unwrap()
@@ -656,4 +656,50 @@ fn a_throw_goes_as_high_for_a_tap_as_for_a_hold() {
     let top = |script: &str| highest("rock 0 40 60 20\ncannon 14 39 60 1.0", &format!("right\nuntil ready\n{script}"));
     let (tap, held, kick) = (top("jump 2"), top("jump 60"), top("kick on\nwait 2\nkick off"));
     assert!((tap - held).abs() < 0.05 && (tap - kick).abs() < 0.3, "{tap}, {held}, {kick}");
+}
+
+/// Paper let into a floor used to lie a little lower than it. Whoever ran over it dropped on to it and was stopped dead by the
+/// edge at the far end.
+#[test]
+fn paper_in_a_floor_can_be_run_over() {
+    use unicorn::sim::tape::Tape;
+    let level = Arc::new(Level::parse("99", "name T\nbiome dunes\nsize 60 40\nspawn 5 20\ngoal 55 20\nrock 0 20 60 2\ncut 28 20 5 2\npaper 28 20 5 1 1487\nrock 0 30 60 10").unwrap());
+    // Runs over it from one side or the other. Whether it got across, and how many rips and tears that made.
+    let run = |by: &Tape, way: f64, speed: f64, from: f64| {
+        let mut sim = by.start(&level, 5, &Mods::default());
+        sim.player.body.pos = V2::new(30.0 - way * (5.0 + from), 20.0) * 64.0;
+        sim.player.body.vel = V2::new(way * speed, 0.0);
+        let mut harm = 0;
+        for _ in 0..PLAY_RATE.hz() * 3 {
+            sim.step(&Controls { x: way, ..Controls::default() });
+            harm += sim.events.iter().filter(|e| matches!(e, Event::Rip(_) | Event::Tear(_))).count();
+            if (sim.player.body.pos.x / 64.0 - 30.0) * way > 5.0 {
+                return (true, harm);
+            }
+        }
+        (false, harm)
+    };
+    let (now, before) = (Tape::blank(true), Tape::blank(true).by_rules(8));
+    for way in [-1.0, 1.0] {
+        for speed in [200.0, 420.0, 525.0, 1040.0, 2000.0] {
+            for from in 0..8 {
+                assert_eq!(run(&now, way, speed, from as f64 / 8.0), (true, 0), "at {speed}, {from} eighths of a tile further off");
+            }
+        }
+        assert!(run(&before, way, 420.0, 0.0).1 > 0, "a recording from before gets the paper as it was");
+    }
+    // A fall still breaks it, at the third touch or with enough speed.
+    for (speed, rips) in [(0.0, 2), (1700.0, 0)] {
+        let mut sim = now.start(&level, 5, &Mods::default());
+        // In the air first, for on the ground a fall ends at once.
+        sim.player.body.pos = V2::new(30.0, 16.0) * 64.0;
+        sim.step(&Controls::default());
+        sim.player.body.vel = V2::new(0.0, speed);
+        let mut seen = Vec::new();
+        for _ in 0..PLAY_RATE.hz() * 4 {
+            sim.step(&Controls::default());
+            seen.extend(sim.events.iter().filter(|e| matches!(e, Event::Rip(_) | Event::Tear(_))).copied());
+        }
+        assert!(seen.len() == rips + 1 && seen.last() == Some(&Event::Tear(0)) && sim.player.body.pos.y > 23.0 * 64.0, "{seen:?}, down to {}", sim.player.body.pos.y / 64.0);
+    }
 }

@@ -137,7 +137,8 @@ impl Paper {
         self.speed > 1200.0
     }
 
-    pub fn rect(&self) -> Rect {
+    /// Its place in the middle of its tiles. [`Level::paper_rect`] knows where it really is.
+    fn rect(&self) -> Rect {
         let [x, y, w, h] = [self.x, self.y, self.w, self.h].map(|v| v as f64 * TILE);
         let (dx, dy) = (if self.w == 1 { PAPER_INSET } else { 0.0 }, if self.h == 1 && self.w > 1 { PAPER_INSET } else { 0.0 });
         Rect::new(x + dx, y + dy, w - 2.0 * dx, h - 2.0 * dy)
@@ -173,12 +174,31 @@ pub struct Wink {
     pub night: bool,
 }
 
+/// Water to run on: its left column, the row whose top is the surface, and how wide and deep it is. Whoever is slow goes
+/// under.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Water {
+    pub x: i32,
+    pub y: i32,
+    pub w: i32,
+    pub h: i32,
+}
+
+impl Water {
+    pub fn rect(&self) -> Rect {
+        let [x, y, w, h] = [self.x, self.y, self.w, self.h].map(|v| v as f64 * TILE);
+        Rect::new(x, y, w, h)
+    }
+}
+
 /// What comes after the unicorn: which way it goes, how many tiles a second, and the column or row its edge starts at.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Dark {
     pub way: Blow,
     pub speed: f64,
     pub from: f64,
+    /// It is a wave as high as a house. To the rules that is all the same.
+    pub wave: bool,
 }
 
 /// The dark starts this many tiles behind the unicorn, if a level does not say.
@@ -254,6 +274,7 @@ pub struct Level {
     /// The goal is shut until all of these have been touched.
     pub fireflies: Vec<(f64, f64)>,
     pub dark: Option<Dark>,
+    pub waters: Vec<Water>,
     /// Who made it, if it says.
     pub by: String,
     /// How its plants are scattered. The game's own levels do not say, and theirs stay where they have always been.
@@ -343,9 +364,9 @@ pub fn id_of(file: &str) -> &str {
     file.rsplit('/').next().unwrap_or(file).split('_').next().unwrap_or(file)
 }
 
-/// A level's short name as people type it: 7 is 07, 8b is 08b, c7 is c07 and s7 is s07.
+/// A level's short name as people type it: 7 is 07, 8b is 08b, c7 is c07, s7 is s07 and w7 is w07.
 pub fn two_digits(id: &str) -> String {
-    for set in ["c", "s"] {
+    for set in ["c", "s", "w"] {
         if let Some(n) = id.strip_prefix(set) {
             return format!("{set}{}", two_digits(n));
         }
@@ -548,8 +569,15 @@ impl Level {
                 }
                 self.winks.push(w);
             }
+            "water" => {
+                let w = Water { x: int(0)?, y: int(1)?, w: int(2)?, h: int(3)? };
+                if w.w < 1 || w.h < 1 {
+                    return Err("water is a tile wide and deep at the least".into());
+                }
+                self.waters.push(w);
+            }
             "firefly" => self.fireflies.push((num(0)?, num(1)?)),
-            "dark" => {
+            "dark" | "tide" => {
                 let way = match text(0)? {
                     "right" => Blow::Right,
                     "left" => Blow::Left,
@@ -561,7 +589,7 @@ impl Level {
                     Blow::Left => self.spawn.0 as f64 + DARK_BEHIND,
                     Blow::Up => self.spawn.1 as f64 + DARK_BEHIND,
                 };
-                self.dark = Some(Dark { way, speed: num(1)?, from: num_or(2, behind)? });
+                self.dark = Some(Dark { way, speed: num(1)?, from: num_or(2, behind)?, wave: op == "tide" });
             }
             _ => return Err("unknown command".into()),
         }
@@ -629,6 +657,23 @@ impl Level {
     /// The same, but past the edges the outermost ones carry on.
     pub fn nearest(&self, x: i32, y: i32) -> Option<Cell> {
         self.cell(x.clamp(0, self.w - 1), y.clamp(0, self.h - 1))
+    }
+
+    /// The same level, going by this version of the rules.
+    pub fn by_rules(&self, rules: u32) -> Self {
+        Self { rules, ..self.clone() }
+    }
+
+    /// Where a sheet of paper is. Since version 9 of the rules, one that is let into a floor reaches up to where the floor does, as
+    /// it always looked. Before that it was lower, and whoever ran over it was stopped dead by the edge at the far end.
+    pub fn paper_rect(&self, p: &Paper) -> Rect {
+        let floor = |x: i32| self.solid(x, p.y) && self.slope_at(x, p.y).is_none() && !self.solid(x, p.y - 1);
+        let let_in = self.rules >= 9 && p.w > 1 && p.h == 1 && (floor(p.x - 1) || floor(p.x + p.w));
+        let mut rect = p.rect();
+        if let_in {
+            rect.min.y -= PAPER_INSET;
+        }
+        rect
     }
 
     pub fn cell_at(&self, p: V2) -> Option<Cell> {
@@ -795,10 +840,15 @@ impl Level {
         self.id.starts_with('s')
     }
 
+    /// Whether it is one of the chapter on water.
+    pub fn is_lake(&self) -> bool {
+        self.id.starts_with('w')
+    }
+
     /// The story's levels have waypoints for a cautious bot, and say where their low ceilings are. The rest are made for
     /// launching.
-    fn is_past_story(&self) -> bool {
-        self.is_course() || self.is_star()
+    pub fn is_past_story(&self) -> bool {
+        self.is_course() || self.is_star() || self.is_lake()
     }
 
     // ------------------------------------------------------------ checks
@@ -909,6 +959,11 @@ impl Level {
             let over = |o: &Wink| o.night == w.night && o.x < w.x + w.w && o.x + o.w > w.x && o.y < w.y + w.h && o.y + o.h > w.y;
             if self.winks[..i].iter().any(over) {
                 bad.push(format!("block at {},{} overlaps another", w.x, w.y));
+            }
+        }
+        for w in &self.waters {
+            if (w.x..w.x + w.w).any(|x| (w.y..w.y + w.h).any(|y| self.solid(x, y)) || !self.solid(x, w.y + w.h)) {
+                bad.push(format!("water at {},{} overlaps terrain or has no bed", w.x, w.y));
             }
         }
         for (x, y) in &self.fireflies {

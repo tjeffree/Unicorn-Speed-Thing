@@ -4,6 +4,7 @@ use super::app::{Do, Page, Results, Setting};
 use super::biome::{self, BIOMES, STORY};
 use super::carnival;
 use super::hud::gift_colour;
+use super::adventures;
 use super::menu::{BUTTON_HEIGHT, PALE, Pen};
 use super::tail::hue;
 use super::review::Review;
@@ -25,7 +26,7 @@ const SHADE: Colour = Colour(0.05, 0.06, 0.1, 1.0);
 
 pub type Sheet<'a, 'b> = &'a mut Pen<'b, Do>;
 
-fn menu_backdrop(p: Sheet, shade: f32) {
+pub fn menu_backdrop(p: Sheet, shade: f32) {
     backdrop_of(p, BIOMES[0].key, shade);
 }
 
@@ -93,8 +94,9 @@ pub fn splash(canvas: &mut Canvas, text: &mut Type) {
     title(canvas, text, 556.0);
 }
 
-/// `open` says where an unfinished run has got to, if there is one.
-pub fn main_menu(p: Sheet, open: Option<&str>, carnival: bool, sky: bool) {
+/// `open` says where an unfinished run has got to, if there is one, and `more` whether anything besides the story is
+/// open.
+pub fn main_menu(p: Sheet, open: Option<&str>, more: bool) {
     menu_backdrop(p, 0.35);
     p.in_the_middle(|p| {
         let y = title(p.canvas, p.text, 0.0);
@@ -105,16 +107,13 @@ pub fn main_menu(p: Sheet, open: Option<&str>, carnival: bool, sky: bool) {
             ("Settings", Do::Open(Page::Settings)),
             ("Quit", Do::Quit),
         ];
-        if carnival {
-            list.insert(2, ("The Midnight Carnival", Do::Open(Page::Carnival)));
-        }
-        if sky {
-            list.insert(3, ("The Night Sky", Do::Open(Page::Sky)));
+        if more {
+            list.insert(2, (adventures::NAME, Do::Open(Page::More)));
         }
         if open.is_some() {
             list.insert(0, ("Continue", Do::Continue));
         }
-        let y = buttons(p, y + 44.0, if carnival { 520.0 } else { 420.0 }, 18.0, &list);
+        let y = buttons(p, y + 44.0, if more { 520.0 } else { 420.0 }, 18.0, &list);
         match open {
             Some(words) => y + 18.0 + p.words(words, y + 18.0, Style::new(20.0, PALE).outlined(2.0).even()),
             None => y,
@@ -138,7 +137,7 @@ pub fn version(p: Sheet, this: Version, news: News) {
     p.words(words, 960.0, Style::new(20.0, GOLD).face(Face::Strong).outlined(2.0));
 }
 
-pub fn difficulty(p: Sheet, runs: &Runs, levels: usize) {
+pub fn difficulty(p: Sheet, runs: &Runs, levels: &[Arc<Level>]) {
     menu_backdrop(p, 0.35);
     p.in_the_middle(|p| {
         let mut y = p.words("Pick your suffering:", 0.0, Style::new(24.0, Colour::WHITE)) + 14.0;
@@ -372,6 +371,32 @@ fn gifts(p: Sheet, list: &[(usize, &str)], y: f32) {
     }
 }
 
+/// Everything on the page of a chapter.
+pub struct Chapter<'a> {
+    pub levels: &'a [Arc<Level>],
+    /// The first one's place in the list of all levels.
+    pub first: usize,
+    pub medals: &'a BTreeMap<String, Medals>,
+    pub records: &'a Records,
+    pub runs: &'a Runs,
+    /// Seconds, for what moves.
+    pub time: f32,
+}
+
+/// Buttons side by side from a place on, each with its own width.
+pub fn foot(p: Sheet, x: f32, y: f32, list: &[(&str, f32, Do)]) {
+    let mut x = x;
+    for (words, wide, what) in list {
+        p.button(Area::new(x, y, *wide, BUTTON_HEIGHT), words, *what);
+        x += wide + 14.0;
+    }
+}
+
+/// A best time and what it is worth.
+pub fn result(best: Option<u32>, medal: Option<Medal>) -> String {
+    best.map_or_else(|| "Not finished".into(), |t| format!("{}   {}", clock(t), medal.map_or("No medal", Medal::name)))
+}
+
 pub struct Finished<'a> {
     pub takes: &'a [Take],
     pub ticks: u64,
@@ -387,37 +412,29 @@ pub struct Finished<'a> {
 
 pub fn complete(p: Sheet, run: &Finished, levels: &[Arc<Level>]) {
     backdrop_of(p, BIOMES[run.takes.first().map_or(0, |t| biome::of(&levels[t.level]))].key, 0.72);
-    let over = match run.which {
-        Which::Story => "Run complete",
-        Which::Show => "The show is over",
-        Which::Sky => "Every star is lit",
+    // Its heading, what a best time is called, what is said of a first one, and how wide, how far down and how big the columns
+    // are, and their names. There are fewer to an act than to a biome, so they can be bigger.
+    let (over, kind, first, (wide, top, size), name_size) = match run.which {
+        Which::Story => {
+            let kind = if run.hp == 1 { "with 1 heart".into() } else { format!("with {} hearts", run.hp) };
+            ("Run complete", kind.clone(), format!("First finish {kind}!"), (266.0, 190.0, 1.0), 18.0)
+        }
+        Which::Show => ("The show is over", "show".into(), "Your first full show!".into(), (308.0, 280.0, 1.25), 18.0),
+        Which::Sky => ("Every star is lit", "sky".into(), "Your first time through the whole sky!".into(), (211.0, 300.0, 0.94), 16.0),
+        Which::Lake => ("All the way across", "crossing".into(), "Your first time all the way across!".into(), (420.0, 200.0, 1.25), 18.0),
     };
     p.words(over, 18.0, Style::new(46.0, Colour::WHITE));
     p.words(&format!("Final time  {}", long_clock(run.ticks)), 80.0, Style::new(38.0, Colour::WHITE).even());
-    let kind = match run.which {
-        Which::Show => "show".into(),
-        Which::Sky => "sky".into(),
-        Which::Story if run.hp == 1 => "with 1 heart".into(),
-        Which::Story => format!("with {} hearts", run.hp),
-    };
     let (words, colour) = match run.best {
         Some(b) if b.ticks <= run.ticks => (format!("Best {kind}  {}", long_clock(b.ticks)), PALE),
         Some(b) => (format!("New best {kind}, by {}", long_clock(b.ticks - run.ticks)), GOLD),
-        None if run.which == Which::Show => ("Your first full show!".into(), GOLD),
-        None if run.which == Which::Sky => ("Your first time through the whole sky!".into(), GOLD),
-        None => (format!("First finish {kind}!"), GOLD),
+        None => (first, GOLD),
     };
     p.words(&words, 134.0, Style::new(22.0, colour).even());
     // Failed attempts count towards the final time, so a biome's time has them too, or an act's, and each level
     // says how many it took.
     let part = |t: &Take| carnival::part(&levels[t.level]);
     let columns: Vec<&[Take]> = run.takes.chunk_by(|a, b| part(a).0 == part(b).0).collect();
-    // There are fewer to an act than to a biome, so they can be bigger.
-    let (wide, top, size) = match run.which {
-        Which::Story => (266.0, 190.0, 1.0),
-        Which::Show => (308.0, 280.0, 1.25),
-        Which::Sky => (211.0, 300.0, 0.94),
-    };
     let left = (SCREEN.0 - columns.len() as f32 * wide) / 2.0 + 14.0;
     for (i, takes) in columns.into_iter().enumerate() {
         let (name, colour) = part(&takes[0]);
@@ -428,7 +445,7 @@ pub fn complete(p: Sheet, run: &Finished, levels: &[Arc<Level>]) {
             p.text.line(p.canvas, after, x + wide + 12.0, y + size * 0.25, Align::Left, Style::new(13.0, PALE));
             y += p.text.line_height(Face::Title, size) + gap;
         };
-        line(name, "", if run.which == Which::Sky { 16.0 } else { 18.0 }, colour, 5.0);
+        line(name, "", name_size, colour, 5.0);
         line(&long_clock(takes.iter().map(|t| t.ticks).sum()), "", 24.0, colour, 16.0);
         for t in takes {
             line(&carnival::title(&levels[t.level], "  "), "", 14.0 * size, PALE, 1.0);
@@ -444,11 +461,12 @@ pub fn complete(p: Sheet, run: &Finished, levels: &[Arc<Level>]) {
         list.push(("Watch again", Do::Watch));
     }
     // Where to go from here.
-    if run.sky {
-        list.push(("The Night Sky", Do::Open(Page::Sky)));
-    } else if run.carnival {
-        list.push(("The Midnight Carnival", Do::Open(Page::Carnival)));
-    }
+    let next = match run.which {
+        Which::Lake => Some(Which::Lake),
+        _ if run.sky => Some(Which::Sky),
+        _ => run.carnival.then_some(Which::Show),
+    };
+    list.extend(next.map(|n| (adventures::name(n), Do::Open(adventures::page_of(n)))));
     row(p, 976.0, if run.carnival { 380.0 } else { 300.0 }, 24.0, &list);
 }
 
